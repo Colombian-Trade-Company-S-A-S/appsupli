@@ -69,6 +69,10 @@ export function FormularioReto({
   const crear = useCrearReto();
   const editar = useEditarReto();
   const bloqueado = !!reto && reto.estado !== 'borrador';
+  // Abierto y sin entregas, la evidencia que se pide todavía se puede cambiar:
+  // nadie entregó con la regla anterior.
+  const evidenciaEditable =
+    !bloqueado || (reto?.estado === 'publicado' && reto.participacionesCount === 0);
 
   useEffect(() => {
     setDatos(reto ? desde(reto) : VACIO);
@@ -92,6 +96,7 @@ export function FormularioReto({
               titulo: datos.titulo,
               descripcion: datos.descripcion,
               cierraEl: datos.cierraEl,
+              ...(evidenciaEditable && { formatosEvidencia: datos.formatosEvidencia }),
             }
           : datos;
         await editar.mutateAsync({ id: reto.id, ...payload });
@@ -110,9 +115,9 @@ export function FormularioReto({
         <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            El reto ya está abierto: criterios, puntaje, público y tipo de evidencia quedaron fijos.
-            Se puede corregir el texto y ampliar el plazo, nunca reducirlo, y el cambio queda en el
-            historial que ve el colaborador.
+            {evidenciaEditable
+              ? 'El reto ya está abierto: criterios, puntaje y público quedaron fijos. Como nadie ha entregado todavía, aún puedes cambiar los formatos de evidencia. Se puede corregir el texto y ampliar el plazo, nunca reducirlo, y cada cambio queda en el historial que ve el colaborador.'
+              : 'El reto ya está abierto: criterios, puntaje, público y tipo de evidencia quedaron fijos. Se puede corregir el texto y ampliar el plazo, nunca reducirlo, y el cambio queda en el historial que ve el colaborador.'}
           </span>
         </div>
       )}
@@ -275,7 +280,7 @@ export function FormularioReto({
               <label key={formato.value} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={datos.formatosEvidencia.includes(formato.value as FormatoEvidencia)}
-                  disabled={bloqueado}
+                  disabled={!evidenciaEditable}
                   onCheckedChange={(activo) =>
                     alternarFormato(formato.value as FormatoEvidencia, Boolean(activo))
                   }
@@ -286,6 +291,8 @@ export function FormularioReto({
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             El video se referencia por enlace con permiso de visualización; no se sube el archivo.
+            Con «Texto y enlace (los dos)», cada persona escribe su respuesta y pega el enlace en la
+            misma entrega; si es el único formato marcado, las dos cosas son obligatorias.
           </p>
         </fieldset>
 

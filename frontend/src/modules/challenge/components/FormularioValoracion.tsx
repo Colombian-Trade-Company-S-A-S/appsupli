@@ -76,7 +76,8 @@ export function FormularioValoracion({
       <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
         <p className="font-medium">{participacion.participanteNombre}</p>
         <p className="text-xs text-muted-foreground">
-          {participacion.participanteCargo || 'Sin cargo'} · evidencia: {participacion.formato}
+          {participacion.participanteCargo || 'Sin cargo'} · evidencia:{' '}
+          {participacion.formatoLabel || participacion.formato}
         </p>
         {participacion.entregaTexto && (
           <p className="mt-2 text-pretty">{participacion.entregaTexto}</p>

@@ -21,7 +21,10 @@ import type { FormatoEvidencia, OpcionesChallenge, Participacion, Reto } from '.
  * Cargar la evidencia: entregarla es participar (B9).
  *
  * Solo se ofrecen los formatos que aceptó el reto, y el video va por enlace
- * con permiso de visualización, no como archivo (B5).
+ * con permiso de visualización, no como archivo (B5). Con «Texto y enlace» se
+ * piden las dos cosas en la misma entrega: la respuesta escrita y el enlace.
+ * Si el reto acepta un solo formato, no hay nada que elegir y no se muestra
+ * el selector.
  */
 export function FormularioParticipacion({
   reto,
@@ -43,6 +46,8 @@ export function FormularioParticipacion({
   const [texto, setTexto] = useState(mia?.entregaTexto ?? '');
   const [link, setLink] = useState(mia?.entregaLink ?? '');
   const participar = useParticipar();
+  const pideTexto = formato === 'texto' || formato === 'texto_enlace';
+  const pideLink = formato !== 'texto';
 
   const onSubmit = async (evento: FormEvent) => {
     evento.preventDefault();
@@ -50,8 +55,8 @@ export function FormularioParticipacion({
       await participar.mutateAsync({
         reto: reto.id,
         formato,
-        entregaTexto: formato === 'texto' ? texto : '',
-        entregaLink: formato === 'texto' ? '' : link,
+        entregaTexto: pideTexto ? texto : '',
+        entregaLink: pideLink ? link : '',
       });
       onListo();
     } catch {
@@ -69,43 +74,53 @@ export function FormularioParticipacion({
         </p>
       </div>
 
-      <Field className="min-w-0">
-        <FieldLabel htmlFor="participacion-formato">Formato de la evidencia</FieldLabel>
-        <Select
-          items={permitidos}
-          value={formato}
-          onValueChange={(v) => setFormato((v as FormatoEvidencia) ?? 'texto')}
-        >
-          <SelectTrigger id="participacion-formato">
-            <SelectValue placeholder="Selecciona el formato" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {permitidos.map((opcion) => (
-                <SelectItem key={opcion.value} value={opcion.value}>
-                  {opcion.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        <FieldDescription>
-          Este reto acepta: {permitidos.map((f) => f.label).join(', ')}.
-        </FieldDescription>
-      </Field>
+      {permitidos.length > 1 ? (
+        <Field className="min-w-0">
+          <FieldLabel htmlFor="participacion-formato">Formato de la evidencia</FieldLabel>
+          <Select
+            items={permitidos}
+            value={formato}
+            onValueChange={(v) => setFormato((v as FormatoEvidencia) ?? 'texto')}
+          >
+            <SelectTrigger id="participacion-formato">
+              <SelectValue placeholder="Selecciona el formato" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {permitidos.map((opcion) => (
+                  <SelectItem key={opcion.value} value={opcion.value}>
+                    {opcion.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            Este reto acepta: {permitidos.map((f) => f.label).join(', ')}.
+          </FieldDescription>
+        </Field>
+      ) : (
+        formato === 'texto_enlace' && (
+          <p className="text-sm text-muted-foreground text-pretty">
+            Este reto pide las dos cosas: tu respuesta escrita y el enlace donde se ve el resultado.
+          </p>
+        )
+      )}
 
-      {formato === 'texto' ? (
+      {pideTexto && (
         <Field className="min-w-0">
           <FieldLabel htmlFor="participacion-texto">Tu respuesta</FieldLabel>
           <Textarea
             id="participacion-texto"
-            rows={4}
+            rows={formato === 'texto_enlace' ? 6 : 4}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             required
           />
         </Field>
-      ) : (
+      )}
+
+      {pideLink && (
         <Field className="min-w-0">
           <FieldLabel htmlFor="participacion-link">Enlace del soporte</FieldLabel>
           <div className="relative">

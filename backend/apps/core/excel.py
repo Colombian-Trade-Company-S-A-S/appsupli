@@ -295,6 +295,8 @@ class ColumnaExport:
     nombre: str
     campo: str
     formato: str = 'texto'  # texto | entero | dinero | fecha
+    #: Ancho de la columna en caracteres. Sin él, el del encabezado.
+    ancho: int | None = None
 
 
 #: Formatos de celda de Excel por tipo de columna.
@@ -312,7 +314,9 @@ def _escribir_hoja(hoja, columnas: list[ColumnaExport], filas: list[dict]) -> No
         celda.fill = RELLENO_ENCABEZADO
         celda.font = LETRA_ENCABEZADO
         celda.alignment = Alignment(horizontal='center', vertical='center')
-        hoja.column_dimensions[get_column_letter(indice)].width = max(len(columna.nombre) + 4, 16)
+        hoja.column_dimensions[get_column_letter(indice)].width = columna.ancho or max(
+            len(columna.nombre) + 4, 16
+        )
 
     for numero, fila in enumerate(filas, start=2):
         for indice, columna in enumerate(columnas, start=1):

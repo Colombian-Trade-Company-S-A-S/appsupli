@@ -121,6 +121,7 @@ class RetoViewSet(viewsets.ModelViewSet):
             'titulo': reto.titulo,
             'descripcion': reto.descripcion,
             'cierra_el': reto.cierra_el,
+            'formatos_evidencia': list(reto.formatos_evidencia or []),
         }
         actualizado = serializer.save()
         if not reto.reglas_bloqueadas:
@@ -134,6 +135,14 @@ class RetoViewSet(viewsets.ModelViewSet):
             )
             if antes[campo] != getattr(actualizado, campo)
         ]
+        ahora = list(actualizado.formatos_evidencia or [])
+        if antes['formatos_evidencia'] != ahora:
+            etiquetas = dict(FormatoEvidencia.choices)
+            cambios.append(
+                'la evidencia que se pide (ahora: '
+                + ', '.join(etiquetas.get(formato, formato) for formato in ahora)
+                + ')'
+            )
         if cambios:
             CambioReto.objects.create(
                 reto=actualizado,

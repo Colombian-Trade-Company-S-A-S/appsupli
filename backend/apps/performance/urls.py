@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import pendientes, views
+from . import pendientes, seguimiento, views
 
 app_name = 'performance'
 
@@ -16,6 +16,9 @@ urlpatterns = [
     path('acumulado', views.acumulado, name='acumulado'),
     # Quién tiene algo pendiente en el mes: asignar, cargar o aprobar.
     path('pendientes', pendientes.pendientes, name='pendientes'),
+    # El mismo alcance, en un Excel con todos los módulos: objetivos, retos,
+    # valoración y Planner. Para que People haga seguimiento a los pendientes.
+    path('seguimiento/exportar', seguimiento.exportar_seguimiento, name='seguimiento-exportar'),
     # Carga de objetivos por Excel, con la misma plantilla de BI Trade.
     path('objetivos/plantilla', views.plantilla_objetivos, name='objetivos-plantilla'),
     path('objetivos/importar', views.importar_objetivos, name='objetivos-importar'),

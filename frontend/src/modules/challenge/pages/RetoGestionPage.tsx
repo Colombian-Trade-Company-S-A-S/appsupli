@@ -387,17 +387,25 @@ export default function RetoGestionPage() {
                   <TableCell>
                     {!fila.evidenciaVisible ? (
                       <span className="text-xs text-muted-foreground">Restringida</span>
-                    ) : fila.entregaLink ? (
-                      <a
-                        href={fila.entregaLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sm text-primary underline-offset-4 hover:underline"
-                      >
-                        Ver soporte
-                      </a>
                     ) : (
-                      <span className="line-clamp-2 max-w-xs text-sm">{fila.entregaTexto}</span>
+                      // Con «Texto y enlace» llegan las dos cosas: se muestran ambas.
+                      <div className="flex max-w-xs flex-col gap-1">
+                        {fila.entregaTexto && (
+                          <span className="line-clamp-2 text-sm" title={fila.entregaTexto}>
+                            {fila.entregaTexto}
+                          </span>
+                        )}
+                        {fila.entregaLink && (
+                          <a
+                            href={fila.entregaLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-sm text-primary underline-offset-4 hover:underline"
+                          >
+                            Ver soporte
+                          </a>
+                        )}
+                      </div>
                     )}
                   </TableCell>
                   <TableCell>

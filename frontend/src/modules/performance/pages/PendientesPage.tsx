@@ -1,14 +1,23 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ClipboardCheckIcon, ListTodoIcon, SearchIcon, TargetIcon, UploadIcon } from 'lucide-react';
+import {
+  ClipboardCheckIcon,
+  FileSpreadsheetIcon,
+  ListTodoIcon,
+  SearchIcon,
+  TargetIcon,
+  UploadIcon,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Badge,
+  Button,
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
   Input,
+  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -22,7 +31,7 @@ import {
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import { EsqueletoPagina } from '@/shared/components/feedback';
 import { etiquetaMes, periodoPorDefecto, type FilaPendiente } from '../api';
-import { useOpcionesPerformance, usePendientes } from '../hooks';
+import { useDescargarSeguimiento, useOpcionesPerformance, usePendientes } from '../hooks';
 import { Selector } from '../components/Piezas';
 
 type Lista = 'porAsignar' | 'porCargar' | 'porAprobar';
@@ -73,6 +82,7 @@ export default function PendientesPage() {
   const periodos = opciones?.periodos ?? [];
   const elegido = periodo || periodoPorDefecto(periodos);
   const { data, isLoading } = usePendientes(elegido ? elegido.slice(0, 7) : '');
+  const descargar = useDescargarSeguimiento();
 
   const filas = useMemo(() => {
     const todas = data?.[lista] ?? [];
@@ -100,7 +110,22 @@ export default function PendientesPage() {
             ? 'Toda la compañía: quién tiene objetivos por asignar, cumplimientos por cargar o resultados por aprobar.'
             : 'Tu equipo: quién tiene objetivos por asignar, cumplimientos por cargar o resultados por aprobar.'
         }
-      />
+      >
+        {/* Todo el mes en un Excel: objetivos y su aceptación, cumplimiento, retos de
+            Challenge, Valoración y Planner, con una columna «Pendientes» por persona. */}
+        <Button
+          variant="outline"
+          disabled={!elegido || descargar.isPending}
+          onClick={() => descargar.mutate(elegido.slice(0, 7))}
+        >
+          {descargar.isPending ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <FileSpreadsheetIcon data-icon="inline-start" />
+          )}
+          Exportar seguimiento en Excel
+        </Button>
+      </Encabezado>
 
       <Selector
         id="pendientes-periodo"

@@ -24,6 +24,10 @@ from .models import (
 #: plazo, que además solo se amplía.
 CAMPOS_EDITABLES_PUBLICADO = {'titulo', 'descripcion', 'cierra_el'}
 
+#: Y esto, mientras nadie haya entregado: cambiar la evidencia que se pide no
+#: perjudica a nadie si todavía no hay entregas hechas con la regla anterior.
+CAMPOS_EDITABLES_SIN_ENTREGAS = {'formatos_evidencia'}
+
 
 class CriterioSerializer(serializers.ModelSerializer):
     class Meta:
@@ -122,12 +126,25 @@ class RetoSerializer(serializers.ModelSerializer):
     def validate(self, datos):
         instancia = self.instance
         if instancia and instancia.reglas_bloqueadas:
-            # Con el reto abierto las reglas quedan fijas: solo texto y plazo.
-            tocados = set(datos) - CAMPOS_EDITABLES_PUBLICADO
+            # Con el reto abierto las reglas quedan fijas: solo texto y plazo, y
+            # la evidencia que se pide mientras nadie haya entregado.
+            editables = set(CAMPOS_EDITABLES_PUBLICADO)
+            if (
+                instancia.estado == EstadoReto.PUBLICADO
+                and not instancia.participaciones.exists()
+            ):
+                editables |= CAMPOS_EDITABLES_SIN_ENTREGAS
+            elif 'formatos_evidencia' in datos and (
+                datos['formatos_evidencia'] == list(instancia.formatos_evidencia or [])
+            ):
+                # Mandar la misma evidencia que ya tiene no es cambiarla.
+                datos.pop('formatos_evidencia')
+            tocados = set(datos) - editables
             if tocados:
                 raise serializers.ValidationError(
                     'El reto ya está publicado: sus reglas quedaron fijas. Solo se puede '
-                    'corregir el texto y ampliar el plazo.'
+                    'corregir el texto y ampliar el plazo (y la evidencia que se pide, '
+                    'mientras nadie haya entregado).'
                 )
             nueva_fecha = datos.get('cierra_el')
             if nueva_fecha and nueva_fecha < instancia.cierra_el:
@@ -208,6 +225,7 @@ class ParticipacionSerializer(serializers.ModelSerializer):
         source='participante.area.name', default='', read_only=True
     )
     estado_label = serializers.CharField(source='get_estado_display', read_only=True)
+    formato_label = serializers.CharField(source='get_formato_display', read_only=True)
     valoraciones = ValoracionSerializer(many=True, read_only=True)
     puntaje_con_bonus = serializers.DecimalField(
         max_digits=6, decimal_places=2, read_only=True
@@ -225,6 +243,7 @@ class ParticipacionSerializer(serializers.ModelSerializer):
             'participante_cargo',
             'participante_area',
             'formato',
+            'formato_label',
             'entrega_texto',
             'entrega_link',
             'estado',
@@ -279,12 +298,19 @@ class ParticipacionSerializer(serializers.ModelSerializer):
             )
         texto = (datos.get('entrega_texto') or '').strip()
         link = (datos.get('entrega_link') or '').strip()
-        if formato == FormatoEvidencia.TEXTO and not texto:
-            raise serializers.ValidationError({'entregaTexto': 'Escribe tu respuesta.'})
-        if formato != FormatoEvidencia.TEXTO and not link:
-            raise serializers.ValidationError(
-                {'entregaLink': 'Pega el enlace del soporte (con permiso de visualización).'}
-            )
+        pide_texto = formato in (FormatoEvidencia.TEXTO, FormatoEvidencia.TEXTO_Y_ENLACE)
+        pide_link = formato != FormatoEvidencia.TEXTO
+        errores = {}
+        if pide_texto and not texto:
+            errores['entregaTexto'] = 'Escribe tu respuesta.'
+        if pide_link and not link:
+            errores['entregaLink'] = 'Pega el enlace del soporte (con permiso de visualización).'
+        if errores:
+            raise serializers.ValidationError(errores)
+        # Lo que no pide el formato no se guarda: un texto suelto en una entrega
+        # de solo enlace confundiría a quien valora.
+        datos['entrega_texto'] = datos.get('entrega_texto', '') if pide_texto else ''
+        datos['entrega_link'] = datos.get('entrega_link', '') if pide_link else ''
         return datos
 
 

@@ -407,6 +407,16 @@ export const performanceApi = {
     motivo = '',
   ) => api.post<Objetivo>(`${RUTA}/objetivos/${objetivo}/responder`, { estado, motivo }),
   pendientes: (periodo: string) => api.get<Pendientes>(`${RUTA}/pendientes`, { periodo }),
+  /**
+   * El Excel de seguimiento del mes en todos los módulos: objetivos y su
+   * aceptación, cumplimiento, retos de Challenge, Valoración y Planner. Con
+   * las mismas personas que se ven en Pendientes.
+   */
+  descargarSeguimiento: (periodo: string) =>
+    descargarArchivo(
+      `${RUTA}/seguimiento/exportar?periodo=${encodeURIComponent(periodo)}`,
+      `seguimiento-${periodo}.xlsx`,
+    ),
   acumulado: (corte: { tipo: TipoCorte; anio?: number; indice?: number }, top = false) =>
     api.get<Acumulado>(`${RUTA}/acumulado`, {
       ...corte,

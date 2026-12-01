@@ -85,6 +85,14 @@ export function usePerformanceMutation<TDatos, TVariables>(
   });
 }
 
+/** Baja el Excel de seguimiento del mes. No cambia nada, así que no refresca nada. */
+export const useDescargarSeguimiento = () =>
+  useMutation({
+    mutationFn: (periodo: string) => performanceApi.descargarSeguimiento(periodo),
+    onSuccess: () => toast.success('Seguimiento descargado en Excel'),
+    onError: (error) => toast.error(mensajeDeError(error, 'No se pudo descargar el seguimiento.')),
+  });
+
 export const useCrearObjetivo = () =>
   usePerformanceMutation(
     (payload: ObjetivoPayload) => performanceApi.crear(payload),

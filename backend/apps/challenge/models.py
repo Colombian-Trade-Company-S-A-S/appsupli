@@ -70,12 +70,16 @@ class FormatoEvidencia(models.TextChoices):
 
     El video va por enlace, con permiso de visualización: en el MVP no se sube
     el archivo, igual que las evidencias de Performance.
+
+    «Texto y enlace» pide las dos cosas en la misma entrega: por ejemplo,
+    responder unas preguntas y compartir el enlace donde se ve el resultado.
     """
 
     TEXTO = 'texto', 'Texto'
     IMAGEN = 'imagen', 'Imagen'
     PDF = 'pdf', 'PDF'
     ENLACE = 'enlace', 'Enlace (incluye video)'
+    TEXTO_Y_ENLACE = 'texto_enlace', 'Texto y enlace (los dos)'
 
 
 class EstadoParticipacion(models.TextChoices):

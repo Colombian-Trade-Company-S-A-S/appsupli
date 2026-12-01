@@ -392,6 +392,92 @@ def test_la_evidencia_debe_venir_en_un_formato_permitido(gente):
     assert enlace.status_code == 201, enlace.data
 
 
+def test_texto_y_enlace_pide_las_dos_cosas_en_la_misma_entrega(gente):
+    """Responder unas preguntas y compartir el enlace del resultado, en una sola entrega."""
+    people, _uno, _dos, ana, mario = gente
+    reto = crear_reto(people, formatosEvidencia=['texto_enlace'])
+    publicar(people, reto['id'])
+    ruta = f'{RUTA}/retos/{reto["id"]}/participaciones'
+
+    solo_texto = cliente_de(ana).post(
+        ruta, {'formato': 'texto_enlace', 'entregaTexto': 'Mis respuestas'}, format='json'
+    )
+    assert solo_texto.status_code == 400
+    assert 'entregaLink' in solo_texto.data['errors']
+    solo_enlace = cliente_de(ana).post(
+        ruta,
+        {'formato': 'texto_enlace', 'entregaLink': 'https://forms.office.com/r/resultado'},
+        format='json',
+    )
+    assert solo_enlace.status_code == 400
+    assert 'entregaTexto' in solo_enlace.data['errors']
+    # Si el reto solo pide «texto y enlace», no vale entregar solo una de las dos.
+    assert participar(mario, reto['id']).status_code == 400
+
+    completa = cliente_de(ana).post(
+        ruta,
+        {
+            'formato': 'texto_enlace',
+            'entregaTexto': '1. Simplifiqué el reporte. 2. Quité dos pasos.',
+            'entregaLink': 'https://forms.office.com/r/resultado',
+        },
+        format='json',
+    )
+    assert completa.status_code == 201, completa.data
+    entrega = Participacion.objects.get(pk=completa.json()['id'])
+    assert entrega.entrega_texto.startswith('1. Simplifiqué')
+    assert entrega.entrega_link == 'https://forms.office.com/r/resultado'
+    assert completa.json()['formatoLabel'] == 'Texto y enlace (los dos)'
+
+
+def test_lo_que_no_pide_el_formato_no_se_guarda(gente):
+    """Un texto que viaja en una entrega de solo enlace no confunde a quien valora."""
+    people, _uno, _dos, ana, _mario = gente
+    reto = crear_reto(people, formatosEvidencia=['enlace'])
+    publicar(people, reto['id'])
+    respuesta = cliente_de(ana).post(
+        f'{RUTA}/retos/{reto["id"]}/participaciones',
+        {
+            'formato': 'enlace',
+            'entregaLink': 'https://supli.sharepoint.com/evidencia',
+            'entregaTexto': 'Esto sobra',
+        },
+        format='json',
+    )
+    assert respuesta.status_code == 201, respuesta.data
+    assert Participacion.objects.get(pk=respuesta.json()['id']).entrega_texto == ''
+
+
+def test_la_evidencia_de_un_reto_abierto_cambia_solo_si_nadie_ha_entregado(gente):
+    """Cambiarla no perjudica a nadie mientras no haya entregas con la regla anterior."""
+    people, _uno, _dos, ana, _mario = gente
+    reto = crear_reto(people, formatosEvidencia=['texto', 'enlace'])
+    publicar(people, reto['id'])
+    cliente = cliente_de(people)
+    ruta = f'{RUTA}/retos/{reto["id"]}'
+
+    cambio = cliente.patch(ruta, {'formatosEvidencia': ['texto_enlace']}, format='json')
+    assert cambio.status_code == 200, cambio.data
+    assert Reto.objects.get(pk=reto['id']).formatos_evidencia == ['texto_enlace']
+    # El colaborador ve en el historial que cambió lo que se pide.
+    historial = Reto.objects.get(pk=reto['id']).cambios.first().descripcion
+    assert 'la evidencia que se pide' in historial and 'Texto y enlace' in historial
+
+    cliente_de(ana).post(
+        f'{ruta}/participaciones',
+        {'formato': 'texto_enlace', 'entregaTexto': 'Respuestas', 'entregaLink': 'https://x.co'},
+        format='json',
+    )
+    con_entregas = cliente.patch(ruta, {'formatosEvidencia': ['texto']}, format='json')
+    assert con_entregas.status_code == 400
+    assert 'reglas quedaron fijas' in str(con_entregas.data)
+    # Mandar la misma evidencia junto con el texto no es cambiarla.
+    igual = cliente.patch(
+        ruta, {'formatosEvidencia': ['texto_enlace'], 'titulo': 'Nuevo título'}, format='json'
+    )
+    assert igual.status_code == 200, igual.data
+
+
 def test_no_se_participa_en_un_reto_cerrado(gente):
     people, _uno, _dos, ana, _mario = gente
     reto = crear_reto(people)

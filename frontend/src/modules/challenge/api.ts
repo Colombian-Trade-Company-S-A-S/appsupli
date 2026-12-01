@@ -5,7 +5,8 @@ const RUTA = '/challenge';
 export type Categoria = 'cultura' | 'ritmo' | 'infraestructura' | 'kms' | 'aprende' | 'impulsa';
 export type EstadoReto = 'borrador' | 'publicado' | 'cerrado' | 'finalizado';
 export type Alcance = 'todos' | 'areas' | 'personas';
-export type FormatoEvidencia = 'texto' | 'imagen' | 'pdf' | 'enlace';
+/** `texto_enlace`: la misma entrega lleva una respuesta escrita y un enlace, los dos obligatorios. */
+export type FormatoEvidencia = 'texto' | 'imagen' | 'pdf' | 'enlace' | 'texto_enlace';
 export type VisibilidadEvidencia = 'lider_people' | 'participantes' | 'organizacion';
 export type EstadoParticipacion = 'entregada' | 'valorada' | 'descalificada';
 
@@ -99,6 +100,8 @@ export interface Participacion {
   /** El área del participante, para filtrar y resumir en los detalles del reto. */
   participanteArea: string;
   formato: FormatoEvidencia;
+  /** «Texto», «Texto y enlace (los dos)»…: el formato como se lee en pantalla. */
+  formatoLabel: string;
   entregaTexto: string;
   entregaLink: string;
   estado: EstadoParticipacion;
