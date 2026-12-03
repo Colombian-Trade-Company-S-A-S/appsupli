@@ -6176,6 +6176,76 @@ def test_lo_que_debe_vender_por_dia_reparte_lo_que_falta(app_bi_trade, catalogo,
     assert ritmo['promedioDiarioUnidades'] == 2.5
 
 
+def test_el_detalle_del_canal_suma_todos_los_puntos(app_bi_trade, catalogo):
+    """El final del tablero: lo mismo que el detalle de un punto, pero de todo el canal."""
+    norte, sur, caro, barato = catalogo
+    con_metas((2026, 3))
+    MetaComercial.objects.filter(id_producto=caro).update(meta_cantidad=10)
+    for punto, dia, producto, unidades in (
+        (norte, 4, caro, 2),
+        (norte, 5, barato, 1),
+        (sur, 6, caro, 5),
+    ):
+        Venta.objects.create(
+            id_producto=producto,
+            id_punto_venta=punto,
+            fecha_venta=date(2026, 3, dia),
+            cantidad_vendida=unidades,
+        )
+    lector = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    datos = lector.get('/api/bi-trade/detalle?anio=2026&mes=3').json()
+
+    assert datos['totales']['ventasCantidad'] == 8
+    iphone = next(fila for fila in datos['porProducto'] if fila['key'] == 'SKU-1')
+    # La meta del iPhone son 10 und en cada uno de los dos puntos.
+    assert (iphone['metaCantidad'], iphone['cantidad']) == (20, 7)
+    assert {fila['label'] for fila in datos['porMarca']} == {'Apple', 'Xiaomi'}
+    assert [venta['fecha'] for venta in datos['ventas']] == [
+        '2026-03-06', '2026-03-05', '2026-03-04'
+    ]
+    assert {venta['idPuntoVenta'] for venta in datos['ventas']} == {'PDV-001', 'PDV-002'}
+    assert datos['ventasTotal'] == 3
+    # Cuenta los días hábiles, como las cifras de arriba del tablero.
+    assert datos['ritmo']['todosLosDias'] is False
+    assert datos['ritmo']['habilesTotales'] == 25
+    assert {fila['key'] for fila in datos['aReforzar']} == {'SKU-1', 'SKU-2'}
+
+
+def test_el_detalle_del_canal_respeta_los_filtros_del_tablero(app_bi_trade, catalogo):
+    norte, sur, caro, _barato = catalogo
+    con_metas((2026, 3))
+    Venta.objects.create(
+        id_producto=caro, id_punto_venta=norte, fecha_venta=date(2026, 3, 4), cantidad_vendida=2
+    )
+    Venta.objects.create(
+        id_producto=caro, id_punto_venta=sur, fecha_venta=date(2026, 3, 4), cantidad_vendida=5
+    )
+    lector = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    del_punto = lector.get(
+        '/api/bi-trade/detalle?anio=2026&mes=3&id_punto_venta=PDV-002'
+    ).json()
+    de_la_regional = lector.get(
+        f'/api/bi-trade/detalle?anio=2026&mes=3&regional={Regional.ZONA_NORTE}'
+    ).json()
+
+    assert del_punto['totales']['ventasCantidad'] == 5
+    assert [venta['idPuntoVenta'] for venta in del_punto['ventas']] == ['PDV-002']
+    assert de_la_regional['totales']['ventasCantidad'] == 2
+    assert [venta['idPuntoVenta'] for venta in de_la_regional['ventas']] == ['PDV-001']
+
+
+def test_el_detalle_del_canal_esta_en_los_cuatro_informes(app_bi_trade):
+    lector = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+    for tramo in ('', 'hc/', 'falabella/', 'tmk/'):
+        respuesta = lector.get(f'/api/bi-trade/{tramo}detalle?anio=2026&mes=3')
+        assert respuesta.status_code == 200, tramo
+        assert respuesta.json()['ventas'] == [], tramo
+    solo_hc = cliente_de(crear_usuario('hc@supli.tech', app_bi_trade, informes=['hc']))
+    assert solo_hc.get('/api/bi-trade/detalle?anio=2026&mes=3').status_code == 403
+
+
 def test_el_detalle_de_un_punto_que_no_existe_es_404(app_bi_trade, catalogo):
     lector = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
     respuesta = lector.get('/api/bi-trade/punto-venta-detalle?id_punto_venta=NO-EXISTE')

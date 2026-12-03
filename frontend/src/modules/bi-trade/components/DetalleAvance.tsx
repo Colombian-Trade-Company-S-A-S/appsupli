@@ -518,14 +518,17 @@ export function Inventario({ data }: { data: DetalleAvance }) {
 
 /**
  * Las ventas del mes. Con `enlacePunto`, cada venta dice de qué punto es y
- * lleva a su detalle (es lo que usa la regional).
+ * lleva a su detalle (es lo que usa la regional y el tablero). `total` es
+ * cuántas tiene el mes cuando la lista trae solo las más recientes.
  */
 export function Ventas({
   data,
   enlacePunto,
+  total,
 }: {
   data: DetalleAvance;
   enlacePunto?: (idPunto: string) => string;
+  total?: number;
 }) {
   const [buscar, setBuscar] = useState('');
   const [verTodas, setVerTodas] = useState(false);
@@ -543,7 +546,11 @@ export function Ventas({
       <Cabecera
         icono={ReceiptTextIcon}
         titulo="Ventas del mes"
-        descripcion={`${formatoNumero(data.ventas.length)} registro(s), de la más reciente a la más vieja.`}
+        descripcion={
+          total && total > data.ventas.length
+            ? `Las ${formatoNumero(data.ventas.length)} más recientes de ${formatoNumero(total)} registros del mes. Todas están en Ventas.`
+            : `${formatoNumero(data.ventas.length)} registro(s), de la más reciente a la más vieja.`
+        }
         accion={
           data.ventas.length > TOPE && (
             <div className="relative w-full sm:w-56">

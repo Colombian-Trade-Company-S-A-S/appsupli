@@ -140,3 +140,13 @@ def test_la_respuesta_de_una_decision_no_crece_con_el_historial(equipo):
         return medicion
 
     mismo_costo(costo_de_validar(0), costo_de_validar(5))
+
+
+def test_los_objetivos_y_las_opciones_no_traen_fotos(equipo):
+    """Cada objetivo trae siete personas y las opciones al equipo: ninguna con su foto."""
+    jefe, julian, daniel = equipo
+    con_resultado(objetivo_de(julian, jefe, '100'), jefe)
+    objetivo_de(daniel, jefe, '100')
+
+    for ruta in (f'{RUTA}/objetivos', f'{RUTA}/opciones', f'{RUTA}/mis-objetivos'):
+        assert medir(jefe, ruta).con_foto == [], ruta

@@ -41,6 +41,7 @@ export const biTradeKeys = {
   metas: (filtros?: Record<string, unknown>) => ['bi-trade', 'metas', filtros ?? {}] as const,
   cumplimiento: (filtros: FiltrosCumplimiento) => ['bi-trade', 'cumplimiento', filtros] as const,
   avanceMensual: (filtros: FiltrosAvance) => ['bi-trade', 'avance-mensual', filtros] as const,
+  detalleCanal: (filtros: FiltrosAvance) => ['bi-trade', 'detalle-canal', filtros] as const,
   detallePunto: (idPunto: string, anio: number, mes: number) =>
     ['bi-trade', 'detalle-punto', idPunto, anio, mes] as const,
   detalleRegional: (regional: string, anio: number, mes: number) =>
@@ -129,6 +130,14 @@ export const useDashboard = (filtros: FiltrosDashboard) =>
     queryFn: () => biTradeApi.dashboard(filtros),
   });
 
+/** Las tres cifras de la tarjeta de Claro en la portada: solo conteos, sin el histórico. */
+export const usePortadaClaro = () =>
+  useQuery({
+    queryKey: ['bi-trade', 'portada'] as const,
+    queryFn: () => biTradeApi.portada(),
+    staleTime: 5 * 60 * 1000,
+  });
+
 export function usePuntosVenta(filtros: Record<string, unknown> = {}) {
   const fuente = useFuente();
   return useQuery({
@@ -209,6 +218,21 @@ export function useDetallePunto(idPunto: string, mes: { anio: number; mes: numbe
     queryKey: llave(fuente, biTradeKeys.detallePunto(idPunto, mes.anio, mes.mes)),
     queryFn: () => fuente.detallePunto!(idPunto, mes),
     enabled: !!idPunto && !!fuente.detallePunto,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/**
+ * El detalle del canal completo con los filtros del tablero, para el final de
+ * la página. Se conserva el anterior mientras llega el nuevo: al cambiar un
+ * filtro, la sección no salta.
+ */
+export function useDetalleCanal(filtros: FiltrosAvance) {
+  const fuente = useFuente();
+  return useQuery({
+    queryKey: llave(fuente, biTradeKeys.detalleCanal(filtros)),
+    queryFn: () => fuente.detalleCanal!(filtros),
+    enabled: !!fuente.detalleCanal,
     placeholderData: (anterior) => anterior,
   });
 }

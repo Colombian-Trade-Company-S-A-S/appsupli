@@ -1,8 +1,39 @@
 /** Formatos de fecha y número compartidos por todos los módulos. */
 
+/**
+ * Una fecha de la API como `Date`, sin correrla de día.
+ *
+ * `new Date('2026-11-27')` la lee como medianoche UTC, que en Colombia (UTC−5)
+ * es el 26 a las 7 p. m.: una venta del 27 se mostraba como del 26. Las fechas
+ * sin hora —`AAAA-MM-DD` o `AAAA-MM`— son un día del calendario, no un
+ * instante, así que se arman con la fecha local. Las que traen hora (un
+ * `DateTimeField`) sí son un instante y se convierten a la hora local.
+ */
+export const fechaLocal = (valor: string): Date => {
+  const soloFecha = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(valor.trim());
+  if (soloFecha) {
+    const [, anio, mes, dia] = soloFecha;
+    return new Date(Number(anio), Number(mes) - 1, Number(dia ?? 1));
+  }
+  return new Date(valor);
+};
+
+/**
+ * Hoy como `AAAA-MM-DD`, con la fecha local. `toISOString()` está en UTC: en
+ * Colombia, desde las 7 p. m. ya daría mañana.
+ */
+export const hoyLocal = () => {
+  const hoy = new Date();
+  return [
+    hoy.getFullYear(),
+    String(hoy.getMonth() + 1).padStart(2, '0'),
+    String(hoy.getDate()).padStart(2, '0'),
+  ].join('-');
+};
+
 export const formatoFecha = (valor?: string | null) =>
   valor
-    ? new Date(valor).toLocaleDateString('es-CO', {
+    ? fechaLocal(valor).toLocaleDateString('es-CO', {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -11,7 +42,7 @@ export const formatoFecha = (valor?: string | null) =>
 
 export const formatoFechaHora = (valor?: string | null) =>
   valor
-    ? new Date(valor).toLocaleString('es-CO', {
+    ? fechaLocal(valor).toLocaleString('es-CO', {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -23,8 +54,8 @@ export const formatoFechaHora = (valor?: string | null) =>
 /** `2026-05` → `may 2026`. Para los ejes de los gráficos por mes. */
 export const formatoMes = (valor?: string | null) => {
   if (!valor) return '—';
-  const fecha = new Date(valor);
-  return fecha.toLocaleDateString('es-CO', { month: 'short', year: 'numeric' });
+  // `new Date('2026-05')` sería el 30 de abril en Colombia: se arma con la fecha local.
+  return fechaLocal(valor).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' });
 };
 
 /** Pesos colombianos, sin decimales: los precios del negocio son enteros. */

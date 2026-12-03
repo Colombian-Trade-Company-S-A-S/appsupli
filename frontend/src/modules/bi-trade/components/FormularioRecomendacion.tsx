@@ -22,12 +22,13 @@ import {
   InputGroupInput,
   Spinner,
 } from '@/shared/components/ui';
-import { formatoMoneda } from '@/shared/lib/formato';
+import { formatoMoneda, hoyLocal } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
 import type { OpcionesPartners, RegistroPartnerPayload } from '../api';
 import { CampoSelect } from './CampoSelect';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+// Con la fecha local: `toISOString()` daría mañana desde las 7 p. m.
+const hoy = hoyLocal;
 
 /** Lo que se escribe en pantalla: todo texto, aunque la regional viaje como id. */
 interface Campos {

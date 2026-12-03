@@ -39,6 +39,8 @@ from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
+from apps.accounts.consultas import sin_fotos
+
 from .api_permissions import HasBiTradeApp, PuedeCompartir, puede_compartir
 from .canales import CANALES, CLARO, TMK, Canal
 from .models import CANALES_FORMULARIO, Campana, CanalEnlace, EnlacePublico
@@ -352,7 +354,9 @@ class EnlacePublicoViewSet(
     va por informe: quien comparte el de HC no ve ni revoca los de Claro.
     """
 
-    queryset = EnlacePublico.objects.select_related('creado_por').order_by('-created_at')
+    queryset = sin_fotos(EnlacePublico.objects.select_related('creado_por')).order_by(
+        '-created_at'
+    )
     serializer_class = EnlacePublicoSerializer
     permission_classes = [HasBiTradeApp, PuedeCompartir]
     pagination_class = None

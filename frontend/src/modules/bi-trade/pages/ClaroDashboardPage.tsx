@@ -41,6 +41,7 @@ import { ImportarHc } from '../components/ImportarHc';
 import { HojasBi } from '../components/HojasBi';
 import { CompartirTablero } from '../components/CompartirTablero';
 import { BotonGuia } from '../components/BotonGuia';
+import { DetalleTablero } from '../components/DetalleTablero';
 import { useFuente } from '../fuente';
 import { usePuedeEditar } from '../permisos';
 
@@ -336,6 +337,19 @@ export default function ClaroDashboardPage() {
             : undefined
         }
       />
+
+      {/* El mismo detalle de un punto, pero de todo lo que muestra el tablero:
+          sigue los filtros de arriba. Solo en la app, no en el enlace público. */}
+      {fuente.detalleCanal && (
+        <DetalleTablero
+          consulta={consulta}
+          alcance={
+            [filtros.regional, filtros.id_punto_venta && nombrePunto, filtros.marca]
+              .filter(Boolean)
+              .join(' · ') || `todo ${fuente.nombreCanal}`
+          }
+        />
+      )}
     </div>
   );
 }

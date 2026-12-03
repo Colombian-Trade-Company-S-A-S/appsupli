@@ -15,6 +15,8 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from apps.accounts.consultas import sin_fotos
+
 from . import scoring
 from .api_permissions import CanViewDashboard, HasValuationApp
 from .models import ActionPlan, Cycle, EvaluationType, Level, Result, level_for
@@ -48,7 +50,9 @@ def filtered_results(request, base_qs=None):
     dejaría fuera ciclos que sí forman parte del número que se muestra.
     """
     qs = base_qs if base_qs is not None else Result.objects.all()
-    qs = qs.select_related('cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager')
+    qs = sin_fotos(
+        qs.select_related('cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager')
+    )
 
     params = request.query_params
     filtros = {
@@ -249,8 +253,10 @@ def person_dashboard(request, pk: int):
     fila = consolidado[0]
     items = scoring.consolidated_items(resultados)
     ordenados = sorted(items, key=lambda i: i['average'], reverse=True)
-    planes = ActionPlan.objects.filter(result__evaluatee=persona).select_related(
-        'result', 'result__cycle', 'result__evaluatee', 'owner', 'created_by'
+    planes = sin_fotos(
+        ActionPlan.objects.filter(result__evaluatee=persona).select_related(
+            'result', 'result__cycle', 'result__evaluatee', 'owner', 'created_by'
+        )
     )
 
     return Response(

@@ -21,6 +21,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
+from apps.accounts.consultas import sin_fotos
 from apps.core.excel import Columna, ErrorDeFila, construir_plantilla, leer_archivo
 
 from .api_permissions import CanManageData, HasBiTradeApp, ReadOnlyOrCanManage
@@ -185,8 +186,10 @@ class ProductoPartnerViewSet(viewsets.ModelViewSet):
 
 class RegistroPartnerViewSet(viewsets.ModelViewSet):
     modulo_edicion = 'plan'
-    queryset = RegistroPartner.objects.select_related(
-        'id_regional', 'id_punto_venta', 'id_producto', 'registrado_por'
+    queryset = sin_fotos(
+        RegistroPartner.objects.select_related(
+            'id_regional', 'id_punto_venta', 'id_producto', 'registrado_por'
+        )
     ).order_by('-fecha_recomendacion', '-id_registro')
     serializer_class = RegistroPartnerSerializer
     permission_classes = [HasBiTradeApp, PuedeRegistrar]
@@ -549,22 +552,59 @@ def dashboard_partners(request):
     if promotor:
         registros = registros.filter(documento_promotor=promotor)
 
-    def metas_por(campo: str) -> dict:
-        return {
-            fila[campo]: float(fila['meta'] or 0)
-            for fila in metas.values(campo).annotate(meta=Sum('meta_unidades'))
-        }
+    # Cuatro consultas en total: los registros por punto, marca y día; las
+    # metas por punto y marca; los puntos con su regional, y los promotores.
+    # Cada corte del tablero se suma en Python sobre esas filas, en vez de una
+    # consulta por corte.
+    filas_registro = list(
+        registros.values('id_punto_venta_id', 'marca', 'fecha_recomendacion').annotate(
+            unidades=Count('pk'), valor=Coalesce(Sum('id_producto__precio'), 0)
+        )
+    )
+    filas_meta = [
+        {**fila, 'meta': float(fila['meta'] or 0)}
+        for fila in metas.values('id_punto_venta_id', 'marca').annotate(
+            meta=Sum('meta_unidades')
+        )
+    ]
+    puntos = {
+        fila['id_punto_venta']: fila
+        for fila in PuntoVentaPartner.objects.values(
+            'id_punto_venta', 'nombre_pdv', 'id_regional__nombre'
+        )
+    }
+    promotores = list(
+        registros.values('documento_promotor').annotate(
+            unidades=Count('pk'),
+            puntos=Count('id_punto_venta', distinct=True),
+            marcas=Count('marca', distinct=True),
+        )
+    )
 
-    unidades = registros.count()
-    meta_total = float(metas.aggregate(m=Coalesce(Sum('meta_unidades'), Decimal(0)))['m'])
-    valor = registros.aggregate(v=Coalesce(Sum('id_producto__precio'), 0))['v']
+    def sumar(filas, clave_de, campo: str) -> dict:
+        total: dict = {}
+        for fila in filas:
+            clave = clave_de(fila)
+            total[clave] = total.get(clave, 0) + fila[campo]
+        return total
+
+    def regional_de(fila):
+        return (puntos.get(fila['id_punto_venta_id']) or {}).get('id_regional__nombre')
+
+    def punto_de(fila):
+        return fila['id_punto_venta_id']
+
+    def marca_de(fila):
+        return fila['marca']
+
+    unidades = sum(fila['unidades'] for fila in filas_registro)
+    meta_total = sum(fila['meta'] for fila in filas_meta)
+    valor = sum(fila['valor'] for fila in filas_registro)
+    nombres = {codigo: fila['nombre_pdv'] for codigo, fila in puntos.items()}
 
     # ── Cumplimiento por marca ─────────────────────────────────────────────
-    unidades_marca = {
-        fila['marca']: fila['unidades']
-        for fila in registros.values('marca').annotate(unidades=Count('pk'))
-    }
-    meta_marca = metas_por('marca')
+    unidades_marca = sumar(filas_registro, marca_de, 'unidades')
+    meta_marca = sumar(filas_meta, marca_de, 'meta')
     por_marca = sorted(
         (
             {'marca': nombre, **_fila(unidades_marca.get(nombre, 0), meta_marca.get(nombre, 0.0))}
@@ -575,21 +615,14 @@ def dashboard_partners(request):
     )
 
     # ── Registros diarios ──────────────────────────────────────────────────
+    unidades_dia = sumar(filas_registro, lambda fila: fila['fecha_recomendacion'], 'unidades')
     por_dia = [
-        {'fecha': fila['fecha_recomendacion'], 'unidades': fila['unidades']}
-        for fila in registros.values('fecha_recomendacion')
-        .annotate(unidades=Count('pk'))
-        .order_by('fecha_recomendacion')
+        {'fecha': fecha, 'unidades': unidades_dia[fecha]} for fecha in sorted(unidades_dia)
     ]
 
     # ── Regionales y puntos de venta ───────────────────────────────────────
-    meta_regional = metas_por('id_punto_venta__id_regional__nombre')
-    unidades_regional = {
-        fila['id_punto_venta__id_regional__nombre']: fila['unidades']
-        for fila in registros.values('id_punto_venta__id_regional__nombre').annotate(
-            unidades=Count('pk')
-        )
-    }
+    meta_regional = sumar(filas_meta, regional_de, 'meta')
+    unidades_regional = sumar(filas_registro, regional_de, 'unidades')
     por_regional = sorted(
         (
             {
@@ -602,12 +635,8 @@ def dashboard_partners(request):
         reverse=True,
     )
 
-    meta_punto = metas_por('id_punto_venta_id')
-    nombres = dict(PuntoVentaPartner.objects.values_list('id_punto_venta', 'nombre_pdv'))
-    unidades_punto = {
-        fila['id_punto_venta_id']: fila['unidades']
-        for fila in registros.values('id_punto_venta_id').annotate(unidades=Count('pk'))
-    }
+    meta_punto = sumar(filas_meta, punto_de, 'meta')
+    unidades_punto = sumar(filas_registro, punto_de, 'unidades')
     por_punto = sorted(
         (
             {
@@ -629,24 +658,15 @@ def dashboard_partners(request):
             'puntos': fila['puntos'],
             'marcas': fila['marcas'],
         }
-        for fila in registros.values('documento_promotor')
-        .annotate(
-            unidades=Count('pk'),
-            puntos=Count('id_punto_venta', distinct=True),
-            marcas=Count('marca', distinct=True),
-        )
-        .order_by('-unidades')[:15]
+        for fila in sorted(promotores, key=lambda f: f['unidades'], reverse=True)[:15]
     ]
 
     # ── Detalle punto × marca, como la tabla del Power BI ──────────────────
-    detalle_unidades = {
-        (fila['id_punto_venta_id'], fila['marca']): fila['unidades']
-        for fila in registros.values('id_punto_venta_id', 'marca').annotate(unidades=Count('pk'))
-    }
-    detalle_metas = {
-        (fila['id_punto_venta_id'], fila['marca']): float(fila['meta'] or 0)
-        for fila in metas.values('id_punto_venta_id', 'marca').annotate(meta=Sum('meta_unidades'))
-    }
+    def punto_y_marca(fila):
+        return (fila['id_punto_venta_id'], fila['marca'])
+
+    detalle_unidades = sumar(filas_registro, punto_y_marca, 'unidades')
+    detalle_metas = sumar(filas_meta, punto_y_marca, 'meta')
     detalle = sorted(
         (
             {
@@ -677,8 +697,8 @@ def dashboard_partners(request):
             'totales': {
                 **_fila(unidades, meta_total),
                 'valor': valor,
-                'promotores': registros.values('documento_promotor').distinct().count(),
-                'puntos': registros.values('id_punto_venta').distinct().count(),
+                'promotores': len(promotores),
+                'puntos': len({fila['id_punto_venta_id'] for fila in filas_registro}),
             },
             'por_marca': por_marca,
             'por_dia': por_dia,

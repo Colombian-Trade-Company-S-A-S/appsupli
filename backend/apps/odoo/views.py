@@ -9,6 +9,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.accounts.api_permissions import Odoo
+from apps.accounts.consultas import sin_fotos
 
 from .accesos import generar_accesos, nombre_archivo, pendientes_de_acceso
 from .client import OdooClient
@@ -18,7 +19,9 @@ from .sync import sincronizar as correr_sincronizacion
 
 
 def _ultima():
-    ultima = Sincronizacion.objects.filter(simulacion=False).select_related('ejecutada_por').first()
+    ultima = sin_fotos(
+        Sincronizacion.objects.filter(simulacion=False).select_related('ejecutada_por')
+    ).first()
     return SincronizacionSerializer(ultima).data if ultima else None
 
 
@@ -56,7 +59,7 @@ def sincronizar(request):
 @permission_classes([Odoo])
 def sincronizaciones(request):
     """GET /api/admin/odoo/sincronizaciones — las últimas 20, con vistas previas incluidas."""
-    registros = Sincronizacion.objects.select_related('ejecutada_por')[:20]
+    registros = sin_fotos(Sincronizacion.objects.select_related('ejecutada_por'))[:20]
     return Response(SincronizacionSerializer(registros, many=True).data)
 
 

@@ -105,8 +105,15 @@ urlpatterns = [
         name='belkin-dashboard-puntos-exportar',
     ),
     path('dashboard', views.dashboard, name='dashboard'),
+    # Las tres cifras de la tarjeta de Claro en la portada: solo conteos.
+    path('portada', views.portada, name='portada'),
     path('cumplimiento', views.cumplimiento, name='cumplimiento'),
     path('avance-mensual', views.avance_mensual, name='avance-mensual'),
+    # El detalle del canal completo (con los filtros del tablero), para el final del tablero.
+    path('detalle', views.vista_detalle_canal(CLARO), name='detalle'),
+    path('hc/detalle', views.vista_detalle_canal(HC), name='hc-detalle'),
+    path('falabella/detalle', views.vista_detalle_canal(FALABELLA), name='falabella-detalle'),
+    path('tmk/detalle', views.vista_detalle_canal(TMK), name='tmk-detalle'),
     # El detalle de un punto de venta (?id_punto_venta=), en cada canal.
     path('punto-venta-detalle', views.vista_detalle_punto(CLARO), name='punto-detalle'),
     path('hc/punto-venta-detalle', views.vista_detalle_punto(HC), name='hc-punto-detalle'),

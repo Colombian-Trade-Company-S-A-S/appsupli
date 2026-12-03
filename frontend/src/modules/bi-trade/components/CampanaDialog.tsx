@@ -20,14 +20,15 @@ import {
   Spinner,
   Switch,
 } from '@/shared/components/ui';
+import { hoyLocal } from '@/shared/lib/formato';
 import { biTradeApi, type Campana, type CampanaPayload } from '../api';
 import { useBiTradeMutation, useProductos } from '../hooks';
 
 /** Una campaña nueva: los valores del afiche, que son los de siempre. */
 const vacia = (): CampanaPayload => ({
   nombre: '',
-  desde: new Date().toISOString().slice(0, 10),
-  hasta: new Date().toISOString().slice(0, 10),
+  desde: hoyLocal(),
+  hasta: hoyLocal(),
   activa: true,
   ventasMinimas: 120,
   ticketsMinimos: 3,

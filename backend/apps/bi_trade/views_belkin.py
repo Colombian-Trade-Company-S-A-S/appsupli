@@ -22,6 +22,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from apps.accounts.consultas import sin_fotos
 from apps.core.excel import ColumnaExport, construir_export
 
 from .api_permissions import HasBiTradeApp, ReadOnlyOrCanManage
@@ -252,14 +253,16 @@ class ProductoBelkinViewSet(viewsets.ModelViewSet):
 
 class RegistroBelkinViewSet(viewsets.ModelViewSet):
     modulo_edicion = 'plan'
-    queryset = RegistroBelkin.objects.select_related(
-        'id_punto_venta',
-        'id_punto_venta__id_regional',
-        'id_asesor',
-        'id_producto',
-        'id_producto__id_categoria',
-        'registrado_por',
-        'enlace',
+    queryset = sin_fotos(
+        RegistroBelkin.objects.select_related(
+            'id_punto_venta',
+            'id_punto_venta__id_regional',
+            'id_asesor',
+            'id_producto',
+            'id_producto__id_categoria',
+            'registrado_por',
+            'enlace',
+        )
     ).order_by('-fecha_recomendacion', '-id_registro')
     serializer_class = RegistroBelkinSerializer
     permission_classes = [HasBiTradeApp, PuedeRegistrar]
@@ -480,7 +483,6 @@ def _calcular_tablero(params, todos_los_puntos: bool = False) -> dict:
         fecha_recomendacion__month=mes,
         id_punto_venta_id__in=list(puntos),
     )
-    del_informe = registros.filter(fuente=FuenteRegistroBelkin.INFORME)
     ventas = Venta.objects.filter(
         fecha_venta__year=anio,
         fecha_venta__month=mes,
@@ -488,11 +490,27 @@ def _calcular_tablero(params, todos_los_puntos: bool = False) -> dict:
         id_producto_id__in=ProductoBelkin.objects.values('id_producto'),
     )
 
+    # Una consulta por lado: los registros por punto, asesor, fuente, día y
+    # categoría, y las ventas por punto y día. Los promotores, el día a día, las
+    # categorías y hasta qué día hay datos se suman en Python sobre esas filas,
+    # en vez de una consulta por cada cosa.
+    filas_registro = list(
+        registros.values(
+            'id_punto_venta_id',
+            'id_asesor_id',
+            'id_asesor__nombre',
+            'fuente',
+            'fecha_recomendacion',
+            'id_producto__id_categoria__nombre',
+        ).annotate(n=Count('pk'))
+    )
+    filas_venta = list(
+        ventas.values('id_punto_venta_id', 'fecha_venta').annotate(n=Sum('cantidad_vendida'))
+    )
+
     # ── Promotores y su bono ───────────────────────────────────────────────
     acumulado: dict[tuple, dict] = {}
-    for fila in registros.values(
-        'id_punto_venta_id', 'id_asesor_id', 'id_asesor__nombre', 'fuente'
-    ).annotate(n=Count('pk')):
+    for fila in filas_registro:
         clave = (fila['id_punto_venta_id'], fila['id_asesor_id'])
         datos = acumulado.setdefault(
             clave, {'asesor': fila['id_asesor__nombre'] or '', 'formulario': 0, 'informe': 0}
@@ -521,10 +539,10 @@ def _calcular_tablero(params, todos_los_puntos: bool = False) -> dict:
     promotores.sort(key=lambda f: (-f['bono'], -f['recomendaciones'], f['punto'], f['asesor']))
 
     # ── Recomendado contra vendido, por punto ──────────────────────────────
-    ventas_punto = {
-        fila['id_punto_venta_id']: fila['n']
-        for fila in ventas.values('id_punto_venta_id').annotate(n=Sum('cantidad_vendida'))
-    }
+    ventas_punto: dict[str, int] = {}
+    for fila in filas_venta:
+        codigo = fila['id_punto_venta_id']
+        ventas_punto[codigo] = ventas_punto.get(codigo, 0) + (fila['n'] or 0)
     acumulado_punto: dict[str, dict] = {}
     for fila in promotores:
         datos = acumulado_punto.setdefault(fila['codigo'], _vacio())
@@ -573,11 +591,17 @@ def _calcular_tablero(params, todos_los_puntos: bool = False) -> dict:
         ultimo_dia = hoy.day
     elif date(anio, mes, 1) > hoy:
         ultimo_dia = 0
-    recomendaciones_dia = dict(
-        registros.values_list('fecha_recomendacion').annotate(n=Count('pk'))
-    )
-    informe_dia = dict(del_informe.values_list('fecha_recomendacion').annotate(n=Count('pk')))
-    ventas_dia = dict(ventas.values_list('fecha_venta').annotate(n=Sum('cantidad_vendida')))
+    recomendaciones_dia: dict[date, int] = {}
+    informe_dia: dict[date, int] = {}
+    for fila in filas_registro:
+        fecha = fila['fecha_recomendacion']
+        recomendaciones_dia[fecha] = recomendaciones_dia.get(fecha, 0) + fila['n']
+        if fila['fuente'] == FuenteRegistroBelkin.INFORME:
+            informe_dia[fecha] = informe_dia.get(fecha, 0) + fila['n']
+    ventas_dia: dict[date, int] = {}
+    for fila in filas_venta:
+        fecha = fila['fecha_venta']
+        ventas_dia[fecha] = ventas_dia.get(fecha, 0) + (fila['n'] or 0)
     por_dia = []
     for dia in range(1, ultimo_dia + 1):
         fecha = date(anio, mes, dia)
@@ -590,19 +614,18 @@ def _calcular_tablero(params, todos_los_puntos: bool = False) -> dict:
         )
 
     # ── Qué se recomienda ──────────────────────────────────────────────────
+    categorias: dict[str | None, int] = {}
+    for fila in filas_registro:
+        nombre = fila['id_producto__id_categoria__nombre']
+        categorias[nombre] = categorias.get(nombre, 0) + fila['n']
     por_categoria = [
-        {'categoria': fila['id_producto__id_categoria__nombre'], 'recomendaciones': fila['n']}
-        for fila in registros.values('id_producto__id_categoria__nombre')
-        .annotate(n=Count('pk'))
-        .order_by('-n')
+        {'categoria': nombre, 'recomendaciones': n}
+        for nombre, n in sorted(categorias.items(), key=lambda par: -par[1])
     ]
 
     formulario = sum(f['formulario'] for f in promotores)
     informe = sum(f['informe'] for f in promotores)
-    fechas_de_venta = [
-        ventas.aggregate(f=Max('fecha_venta'))['f'],
-        del_informe.aggregate(f=Max('fecha_recomendacion'))['f'],
-    ]
+    fechas_de_venta = [max(ventas_dia, default=None), max(informe_dia, default=None)]
 
     return {
         'filtros': {

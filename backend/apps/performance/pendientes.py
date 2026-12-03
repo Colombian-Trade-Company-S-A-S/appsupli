@@ -76,7 +76,11 @@ def pendientes(request):
     mes = _a_mes(request.query_params.get('periodo'))
     alcance, consulta = _personas_a_revisar(request.user)
     personas = list(
-        consulta.select_related('area', 'manager__manager').order_by('first_name', 'last_name')
+        consulta.select_related('area', 'manager__manager')
+        # La foto del jefe y la del jefe del jefe viajaban en cada fila: eran
+        # megas por consulta para mostrar solo nombres.
+        .defer('manager__foto', 'manager__manager__foto')
+        .order_by('first_name', 'last_name')
     )
     ids = [p.pk for p in personas]
 

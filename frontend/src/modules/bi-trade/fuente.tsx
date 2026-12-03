@@ -136,6 +136,8 @@ export interface FuenteDatos {
   exportarDia: (filtros: FiltrosDia, corte?: CorteDia) => Promise<unknown>;
   /** Los CRUD del canal. Solo en la app: el tablero público no edita. */
   recursos?: RecursosCanal;
+  /** El detalle del canal completo, al final del tablero. Solo en la app. */
+  detalleCanal?: typeof biTradeApi.detalleCanal;
   /** El detalle de un punto de venta: en la app y en el enlace público. */
   detallePunto?: typeof biTradeApi.detallePunto;
   /** El detalle de una regional: en la app y en el enlace público, salvo en Tmk. */
@@ -169,6 +171,7 @@ export const fuenteApp: FuenteDatos = {
   exportarAvance: biTradeApi.avanceMensualExportar,
   exportarDia: biTradeApi.cumplimientoDiarioExportar,
   recursos: biTradeApi,
+  detalleCanal: biTradeApi.detalleCanal,
   detallePunto: biTradeApi.detallePunto,
   detalleRegional: biTradeApi.detalleRegional,
   importarInforme: biTradeApi.importarInforme,
@@ -199,6 +202,7 @@ function fuenteDeCanal(
     exportarAvance: recursos.avanceMensualExportar,
     exportarDia: recursos.cumplimientoDiarioExportar,
     recursos,
+    detalleCanal: recursos.detalleCanal,
     detallePunto: recursos.detallePunto,
     detalleRegional: recursos.detalleRegional,
   };

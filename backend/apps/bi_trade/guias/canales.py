@@ -301,6 +301,22 @@ def detalle_punto(g: Guia, c):
             'El <b>detalle de una regional</b> funciona igual, pero muestra cada punto de la zona '
             'contra su meta. Desde ahí también puedes abrir el detalle de cada punto.'
         )
+    g.h2('El mismo detalle, de todo el tablero')
+    g.p(
+        'No hace falta abrir punto por punto: al final de «Avance del mes», debajo de «Avance '
+        'por punto de venta», está la sección <b>«Detalle de…»</b> con lo mismo pero de todo lo '
+        'que muestra el tablero: el camino a la meta (promedio, proyección y cuánto hay que vender '
+        'por día)'
+        + ('' if c['meta_por_punto'] else ', el cumplimiento por marca, los productos a reforzar')
+        + ', el cumplimiento por producto, el inventario y las ventas del mes.'
+    )
+    g.vinetas([
+        'Sigue los <b>filtros de arriba</b>: sin filtros es todo el canal; con una regional, esa '
+        'regional; con un punto, ese punto; con una marca, esa marca.',
+        'En las ventas, el nombre del punto lleva a su detalle.',
+        'Si el mes tiene muchas ventas, la lista muestra las 500 más recientes. Todas están en el '
+        'listado de <b>Ventas</b>.',
+    ])
 
 
 def cumplimiento_diario(g: Guia, c):

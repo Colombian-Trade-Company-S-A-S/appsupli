@@ -14,6 +14,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.consultas import sin_fotos, usuarios_sin_foto
 from apps.accounts.models import Area, User
 
 from .api_permissions import (
@@ -69,6 +70,14 @@ def _con_conteos(consulta):
     )
 
 
+def _reto_con_conteos(pk) -> Reto:
+    """
+    El reto recién cambiado, como lo devuelve la API: con sus conteos y con
+    quien lo creó en la misma consulta (sin su foto), no en una aparte.
+    """
+    return _con_conteos(sin_fotos(Reto.objects.select_related('creado_por')).filter(pk=pk)).first()
+
+
 class RetoViewSet(viewsets.ModelViewSet):
     """
     Los retos: People los administra, el resto ve los suyos.
@@ -83,8 +92,8 @@ class RetoViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         consulta = _con_conteos(
-            Reto.objects.select_related('creado_por').prefetch_related(
-                'criterios', 'jurados__usuario', 'areas', 'personas'
+            sin_fotos(Reto.objects.select_related('creado_por')).prefetch_related(
+                'criterios', usuarios_sin_foto('jurados__usuario'), 'areas', 'personas'
             )
         )
         if not puede_gestionar_retos(self.request.user):
@@ -210,7 +219,7 @@ def publicar(request, pk):
     reto.estado = EstadoReto.PUBLICADO
     reto.publicado_en = timezone.now()
     reto.save(update_fields=['estado', 'publicado_en', 'updated_at'])
-    return Response(RetoSerializer(_con_conteos(Reto.objects.filter(pk=pk)).first()).data)
+    return Response(RetoSerializer(_reto_con_conteos(pk)).data)
 
 
 @api_view(['POST'])
@@ -223,7 +232,7 @@ def cerrar(request, pk):
     reto.estado = EstadoReto.CERRADO
     reto.cerrado_en = timezone.now()
     reto.save(update_fields=['estado', 'cerrado_en', 'updated_at'])
-    return Response(RetoSerializer(_con_conteos(Reto.objects.filter(pk=pk)).first()).data)
+    return Response(RetoSerializer(_reto_con_conteos(pk)).data)
 
 
 @api_view(['POST'])
@@ -252,7 +261,7 @@ def finalizar(request, pk):
     reto.estado = EstadoReto.FINALIZADO
     reto.finalizado_en = timezone.now()
     reto.save(update_fields=['estado', 'finalizado_en', 'updated_at'])
-    return Response(RetoSerializer(_con_conteos(Reto.objects.filter(pk=pk)).first()).data)
+    return Response(RetoSerializer(_reto_con_conteos(pk)).data)
 
 
 def _publico_activo(reto):
@@ -296,7 +305,7 @@ def pendientes(request, pk):
         .select_related('area')
         .order_by('first_name', 'last_name')
     )
-    sin_calificar = (
+    sin_calificar = sin_fotos(
         reto.participaciones.filter(estado=EstadoParticipacion.ENTREGADA, valoraciones__isnull=True)
         .select_related('participante__area')
         .order_by('participante__first_name')
@@ -392,7 +401,7 @@ def reabrir(request, pk):
     CambioReto.objects.create(
         reto=reto, autor=request.user, descripcion=f'Se reabrió el reto. Motivo: {motivo}'
     )
-    return Response(RetoSerializer(_con_conteos(Reto.objects.filter(pk=pk)).first()).data)
+    return Response(RetoSerializer(_reto_con_conteos(pk)).data)
 
 
 # ── Participación (B9) ─────────────────────────────────────────────────────
@@ -413,8 +422,10 @@ def participaciones(request, pk):
         if not (puede_valorar(request.user, reto) or es_del_publico(request.user, reto)):
             raise PermissionDenied('Este reto no es de tu público.')
         # El área va con el participante: People filtra y resume por área.
-        filas = reto.participaciones.select_related('participante__area').prefetch_related(
-            'valoraciones__puntajes__criterio', 'valoraciones__evaluador'
+        filas = sin_fotos(
+            reto.participaciones.select_related('participante__area')
+        ).prefetch_related(
+            'valoraciones__puntajes__criterio', usuarios_sin_foto('valoraciones__evaluador')
         )
         if not puede_valorar(request.user, reto):
             # Quien solo participa ve su propia entrega, nunca la de los demás:
@@ -477,7 +488,9 @@ def valorar(request, pk):
     todos ya vieron, y por eso el reto tampoco se reabre.
     """
     participacion = (
-        Participacion.objects.select_related('reto', 'participante').filter(pk=pk).first()
+        sin_fotos(Participacion.objects.select_related('reto', 'participante'))
+        .filter(pk=pk)
+        .first()
     )
     if participacion is None:
         raise ValidationError('Esa participación no existe.')
@@ -624,8 +637,8 @@ def resultado(request, pk):
         raise PermissionDenied('Este reto no es de tu público.')
 
     datos_reto = RetoSerializer(
-        _con_conteos(Reto.objects.filter(pk=pk))
-        .prefetch_related('criterios', 'jurados__usuario')
+        _con_conteos(sin_fotos(Reto.objects.select_related('creado_por')).filter(pk=pk))
+        .prefetch_related('criterios', usuarios_sin_foto('jurados__usuario'))
         .first(),
         context={'request': request},
     ).data
@@ -643,7 +656,7 @@ def resultado(request, pk):
         )
 
     filas = list(
-        reto.participaciones.select_related('participante').order_by(
+        sin_fotos(reto.participaciones.select_related('participante')).order_by(
             '-es_ganador', F('puntaje_final').desc(nulls_last=True), 'created_at'
         )
     )
@@ -740,7 +753,7 @@ def top(request):
     Solo cuentan los retos finalizados: hasta entonces el resultado no se
     publica y el ganador todavía puede cambiar.
     """
-    filas = (
+    filas = sin_fotos(
         Participacion.objects.filter(reto__estado=EstadoReto.FINALIZADO)
         .exclude(estado=EstadoParticipacion.DESCALIFICADA)
         .select_related('participante')

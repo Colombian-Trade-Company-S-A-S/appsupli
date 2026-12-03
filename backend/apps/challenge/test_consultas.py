@@ -177,3 +177,20 @@ def _niveles_de(participacion_id: int) -> dict:
             for criterio, nivel in zip(criterios, NIVELES, strict=True)
         ]
     }
+
+
+def test_ni_la_cartelera_ni_las_entregas_traen_fotos(gente):
+    """Cada entrega trae a su participante y cada reto a quien lo creó: ninguno con su foto."""
+    people, uno, _dos, ana, mario = gente
+    reto = crear_reto(people)
+    publicar(people, reto['id'])
+    for persona in (ana, mario):
+        entrega = participar(persona, reto['id']).json()
+        valorar(uno, entrega['id'], NIVELES)
+
+    for ruta in (
+        f'{RUTA}/retos',
+        f'{RUTA}/retos/{reto["id"]}/participaciones',
+        f'{RUTA}/retos/{reto["id"]}/pendientes',
+    ):
+        assert consultas(people, ruta).con_foto == [], ruta

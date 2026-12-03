@@ -19,7 +19,7 @@ import {
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
 import { formatoNumero } from '@/shared/lib/formato';
-import { useDashboard } from '../hooks';
+import { usePortadaClaro } from '../hooks';
 import { usePermisosBi, type Informe } from '../permisos';
 import { CLAVES_PLANES, PLANES } from '../planes';
 
@@ -123,7 +123,7 @@ const CANALES: Array<{
 
 /** Claro lleva sus totales: solo se piden si la persona ve ese informe. */
 function TarjetaClaro() {
-  const { data } = useDashboard({});
+  const { data } = usePortadaClaro();
   return (
     <Tarjeta
       ruta="/inicio/bi-trade/claro"
@@ -133,9 +133,9 @@ function TarjetaClaro() {
     >
       {data && (
         <CardContent className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-          <span>{formatoNumero(data.totales.puntosVenta)} puntos de venta</span>
-          <span>{formatoNumero(data.totales.productos)} productos</span>
-          <span>{formatoNumero(data.totales.operaciones)} ventas registradas</span>
+          <span>{formatoNumero(data.puntosVenta)} puntos de venta</span>
+          <span>{formatoNumero(data.productos)} productos</span>
+          <span>{formatoNumero(data.operaciones)} ventas registradas</span>
         </CardContent>
       )}
     </Tarjeta>

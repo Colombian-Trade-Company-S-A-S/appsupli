@@ -233,6 +233,15 @@ export interface DetalleAvance extends AvanceMensual {
   }>;
 }
 
+/**
+ * El detalle del canal completo, para el final del tablero: con los mismos
+ * filtros que el tablero (regional, punto, marca).
+ */
+export interface DetalleCanal extends DetalleAvance {
+  /** Cuántas ventas tiene el mes: `ventas` trae solo las más recientes. */
+  ventasTotal: number;
+}
+
 /** Todo el mes de un punto de venta. */
 export interface DetallePunto extends DetalleAvance {
   punto: { idPuntoVenta: string; nombre: string; regional: string };
@@ -1070,9 +1079,14 @@ export const biTradeApi = {
     api.get<DetalleRegional>(`${RUTA}/regional-detalle`, { regional, ...mes }),
   detallePunto: (idPunto: string, mes: { anio: number; mes: number }) =>
     api.get<DetallePunto>(`${RUTA}/punto-venta-detalle`, { id_punto_venta: idPunto, ...mes }),
+  detalleCanal: (filtros: FiltrosAvance) =>
+    api.get<DetalleCanal>(`${RUTA}/detalle`, filtros as unknown as Record<string, unknown>),
   opciones: () => api.get<Opciones>(`${RUTA}/opciones`),
   dashboard: (filtros: FiltrosDashboard) =>
     api.get<Dashboard>(`${RUTA}/dashboard`, filtros as Record<string, unknown>),
+  /** Las tres cifras de la tarjeta de Claro en la portada de BI Trade. */
+  portada: () =>
+    api.get<{ puntosVenta: number; productos: number; operaciones: number }>(`${RUTA}/portada`),
   cumplimiento: (filtros: FiltrosCumplimiento) =>
     api.get<Cumplimiento>(`${RUTA}/cumplimiento`, filtros as Record<string, unknown>),
   avanceMensual: (filtros: FiltrosAvance) =>
@@ -1203,6 +1217,11 @@ export const esCanalFormulario = (canal: CanalEnlace | undefined): canal is Cana
  * eso es de Claro.
  */
 const apiDeCanal = (tramo: Exclude<Canal, 'claro'>) => ({
+  detalleCanal: (filtros: FiltrosAvance) =>
+    api.get<DetalleCanal>(
+      `${RUTA}/${tramo}/detalle`,
+      filtros as unknown as Record<string, unknown>,
+    ),
   detalleRegional: (regional: string, mes: { anio: number; mes: number }) =>
     api.get<DetalleRegional>(`${RUTA}/${tramo}/regional-detalle`, { regional, ...mes }),
   detallePunto: (idPunto: string, mes: { anio: number; mes: number }) =>

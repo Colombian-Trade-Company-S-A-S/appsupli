@@ -21,11 +21,14 @@ import {
   Spinner,
   Textarea,
 } from '@/shared/components/ui';
+import { hoyLocal } from '@/shared/lib/formato';
 import type { OpcionesBelkin, RegistroBelkinPayload } from '../api';
 import { CampoSelect } from './CampoSelect';
 import { Paso } from './FormularioRecomendacion';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+// Con la fecha local: `toISOString()` daría mañana desde las 7 p. m., y el
+// formulario no acepta fechas futuras.
+const hoy = hoyLocal;
 
 /** Lo que se escribe en pantalla: todo texto, aunque los ids viajen como número. */
 interface Campos {

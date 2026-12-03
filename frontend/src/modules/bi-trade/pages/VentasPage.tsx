@@ -31,6 +31,7 @@ import {
   formatoMoneda,
   formatoMonedaCorta,
   formatoNumero,
+  hoyLocal,
 } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
 import { biTradeApi, type ResumenVentas, type Venta, type VentaPayload } from '../api';
@@ -367,7 +368,8 @@ export default function VentasPage() {
   );
 }
 
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+// Con la fecha local: `toISOString()` daría mañana desde las 7 p. m.
+const hoyISO = hoyLocal;
 
 const vacio = (): VentaPayload => ({
   idProducto: '',

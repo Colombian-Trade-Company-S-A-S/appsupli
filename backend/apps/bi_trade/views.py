@@ -1190,6 +1190,25 @@ def dashboard(request):
     )
 
 
+@api_view(['GET'])
+@permission_classes([HasBiTradeApp])
+def portada(request):
+    """
+    Las tres cifras de la tarjeta de Claro en la portada de BI Trade.
+
+    Antes las sacaba de `dashboard`, que recorre todo el histórico de ventas
+    con su precio fila por fila y arma siete cortes: nueve consultas pesadas
+    para tres conteos. Contar no necesita precio ni cortes.
+    """
+    return Response(
+        {
+            'puntos_venta': PuntoVenta.objects.count(),
+            'productos': Producto.objects.count(),
+            'operaciones': Venta.objects.count(),
+        }
+    )
+
+
 def _fecha(valor: str | None):
     """Lee un `?desde=AAAA-MM-DD` de la query string; None si no se entiende."""
     if not valor:
@@ -1458,26 +1477,56 @@ def _calcular_avance(
     ventas = ventas.annotate(
         dinero_linea=F('cantidad_vendida') * precio_de_venta(canal)
     )
+    # El stock vale lo que valdría venderlo hoy: unidades por el precio Coltrade de hoy.
+    inventarios = inventarios.annotate(
+        valor_linea=F('cantidad_inventario') * precio_de_hoy(canal)
+    )
 
     dias = dias_del_mes(anio, mes)
     habiles = set(dias_habiles(anio, mes))
     festivos_mes = [dia for dia in dias if dia in festivos(anio) and dia.weekday() != 6]
 
-    objetivo = metas.aggregate(
-        dinero=Coalesce(Sum('dinero_meta', output_field=IntegerField()), Value(0)),
-        cantidad=Coalesce(Sum('unidades_meta'), Value(0)),
+    # Una consulta por lado —venta, meta y stock—, agrupada al detalle más fino
+    # que se usa: de ahí salen en Python los totales, el día por día y cada
+    # corte (regional, punto, marca, producto). Antes eran tres consultas por
+    # corte; así son tres en total, sin importar cuántos cortes se pidan, y
+    # las sumas son las mismas porque se suman las mismas filas.
+    filas_venta = list(
+        ventas.values('fecha_venta', 'id_punto_venta', 'id_producto').annotate(
+            dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
+            cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
+        )
     )
+    # La meta de una tienda (HC) no es de ningún producto.
+    campos_meta = (
+        ('id_punto_venta',) if canal.meta_por_punto else ('id_punto_venta', 'id_producto')
+    )
+    filas_meta = list(
+        metas.values(*campos_meta).annotate(
+            dinero=Coalesce(Sum('dinero_meta', output_field=IntegerField()), Value(0)),
+            unidades=Coalesce(Sum('unidades_meta'), Value(0)),
+        )
+    )
+    filas_stock = list(
+        inventarios.values('id_punto_venta', 'id_producto').annotate(
+            unidades=Coalesce(Sum('cantidad_inventario'), Value(0)),
+            valor=Coalesce(Sum('valor_linea', output_field=IntegerField()), Value(0)),
+        )
+    )
+
+    objetivo = {
+        'dinero': sum(fila['dinero'] for fila in filas_meta),
+        'cantidad': sum(fila['unidades'] for fila in filas_meta),
+    }
     # Se reparte en partes iguales: la fuente no trae meta por día, así que
     # cualquier otro reparto sería inventado.
     meta_diaria = round(objetivo['dinero'] / len(habiles)) if habiles else 0
 
-    por_dia = {
-        fila['fecha_venta']: fila
-        for fila in ventas.values('fecha_venta').annotate(
-            dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
-            cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
-        )
-    }
+    por_dia: dict = {}
+    for fila in filas_venta:
+        dia = por_dia.setdefault(fila['fecha_venta'], {'dinero': 0, 'cantidad': 0})
+        dia['dinero'] += fila['dinero']
+        dia['cantidad'] += fila['cantidad']
 
     serie = []
     acumulado = 0
@@ -1501,20 +1550,58 @@ def _calcular_avance(
             }
         )
 
-    real = ventas.aggregate(
-        dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
-        cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
-    )
-    # El stock vale lo que valdría venderlo hoy: unidades por el precio Coltrade de hoy.
-    inventarios = inventarios.annotate(
-        valor_linea=F('cantidad_inventario') * precio_de_hoy(canal)
-    )
-    stock = inventarios.aggregate(
-        unidades=Coalesce(Sum('cantidad_inventario'), Value(0)),
-        valor=Coalesce(Sum('valor_linea', output_field=IntegerField()), Value(0)),
+    real = {
+        'dinero': sum(fila['dinero'] for fila in filas_venta),
+        'cantidad': sum(fila['cantidad'] for fila in filas_venta),
+    }
+    stock = {
+        'unidades': sum(fila['unidades'] for fila in filas_stock),
+        'valor': sum(fila['valor'] for fila in filas_stock),
+    }
+
+    # Los puntos y (en el detalle) los productos, una vez: de ahí sale la
+    # regional de cada punto, la marca de cada producto y sus nombres.
+    puntos = {
+        fila['id_punto_venta']: fila
+        for fila in canal.punto.objects.values('id_punto_venta', 'nombre_pdv', 'regional')
+    }
+    # Solo los productos que aparecen en lo vendido, la meta o el stock.
+    con_producto = {
+        fila['id_producto'] for fila in (*filas_venta, *filas_meta, *filas_stock)
+        if 'id_producto' in fila
+    }
+    productos = (
+        {
+            fila['id_producto']: fila
+            for fila in canal.producto.objects.filter(pk__in=con_producto).values(
+                'id_producto', 'nombre_producto', 'marca'
+            )
+        }
+        if detalle
+        else {}
     )
 
-    def agrupar(campo: str, etiquetas: dict | None = None):
+    def regional_de(fila):
+        return (puntos.get(fila['id_punto_venta']) or {}).get('regional')
+
+    def punto_de(fila):
+        return fila['id_punto_venta']
+
+    def marca_de(fila):
+        return (productos.get(fila['id_producto']) or {}).get('marca')
+
+    def producto_de(fila):
+        return fila['id_producto']
+
+    def sumar(filas, clave_de, campos) -> dict:
+        total: dict = {}
+        for fila in filas:
+            destino = total.setdefault(clave_de(fila), dict.fromkeys(campos, 0))
+            for campo in campos:
+                destino[campo] += fila[campo]
+        return total
+
+    def agrupar(clave_de, etiquetas: dict | None = None, por_producto: bool = False):
         """
         Meta mensual, venta e inventario cruzados por una misma dimensión.
 
@@ -1524,33 +1611,17 @@ def _calcular_avance(
 
         Con `etiquetas`, la clave es el código (el del punto o el producto) y
         lo que se muestra es su nombre: así se puede enlazar a su detalle.
+
+        `por_producto` es un corte de producto o marca: la meta de una tienda
+        (HC) no se reparte por ninguno de los dos.
         """
-        reales_por = {
-            f[campo]: f
-            for f in ventas.values(campo).annotate(
-                dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
-                cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
-            )
-        }
+        reales_por = sumar(filas_venta, clave_de, ('dinero', 'cantidad'))
         metas_por = (
             {}
-            # La meta de una tienda no se reparte por producto ni por marca.
-            if canal.meta_por_punto and campo.startswith('id_producto')
-            else {
-                f[campo]: f
-                for f in metas.values(campo).annotate(
-                    dinero=Coalesce(Sum('dinero_meta', output_field=IntegerField()), Value(0)),
-                    unidades=Coalesce(Sum('unidades_meta'), Value(0)),
-                )
-            }
+            if por_producto and canal.meta_por_punto
+            else sumar(filas_meta, clave_de, ('dinero', 'unidades'))
         )
-        stock_por = {
-            f[campo]: f
-            for f in inventarios.values(campo).annotate(
-                unidades=Coalesce(Sum('cantidad_inventario'), Value(0)),
-                valor=Coalesce(Sum('valor_linea', output_field=IntegerField()), Value(0)),
-            )
-        }
+        stock_por = sumar(filas_stock, clave_de, ('unidades', 'valor'))
 
         filas = []
         for clave in set(reales_por) | set(metas_por) | set(stock_por):
@@ -1579,20 +1650,20 @@ def _calcular_avance(
 
     # El punto va por su código, con el nombre como etiqueta: la fila enlaza
     # al detalle del punto. Dos puntos con el mismo nombre ya no se suman.
-    nombres_punto = dict(canal.punto.objects.values_list('id_punto_venta', 'nombre_pdv'))
+    nombres_punto = {clave: fila['nombre_pdv'] for clave, fila in puntos.items()}
     extra = {}
     if detalle:
-        productos = {
-            fila['id_producto']: fila
-            for fila in canal.producto.objects.values('id_producto', 'nombre_producto', 'marca')
-        }
         por_producto = agrupar(
-            'id_producto',
+            producto_de,
             {clave: fila['nombre_producto'] for clave, fila in productos.items()},
+            por_producto=True,
         )
         for fila in por_producto:
             fila['marca'] = (productos.get(fila['key']) or {}).get('marca') or ''
-        extra = {'por_marca': agrupar('id_producto__marca'), 'por_producto': por_producto}
+        extra = {
+            'por_marca': agrupar(marca_de, por_producto=True),
+            'por_producto': por_producto,
+        }
 
     return {
         **extra,
@@ -1621,8 +1692,8 @@ def _calcular_avance(
             ),
         },
         'serie': serie,
-        'por_regional': agrupar('id_punto_venta__regional'),
-        'por_punto_venta': agrupar('id_punto_venta', nombres_punto),
+        'por_regional': agrupar(regional_de),
+        'por_punto_venta': agrupar(punto_de, nombres_punto),
         'puntos_venta': puntos_del_tablero(canal, anio, mes),
     }
 
@@ -1823,6 +1894,67 @@ def detalle_regional_de(request, canal: Canal = CLARO) -> Response:
             'ventas': _ventas_del_detalle(canal, anio, mes, id_punto_venta__regional=regional),
         }
     )
+
+
+def detalle_canal_de(request, canal: Canal = CLARO) -> Response:
+    """
+    El detalle del canal completo, para el final del tablero: `?anio=…&mes=…`.
+
+    Es lo mismo que el detalle de un punto —corte por marca y por producto, lo
+    que hay que reforzar, el inventario, las ventas y lo que falta para
+    cumplir—, pero de todo el canal. Respeta los filtros del tablero
+    (`regional`, `marca`, `id_punto_venta`): con una regional elegida es el
+    detalle de esa regional; con un punto, el de ese punto.
+
+    El ritmo cuenta los días hábiles, como las cifras de arriba del tablero:
+    si contara todos los días, la misma página diría dos «debería ir en».
+    """
+    datos = _calcular_avance(request, canal, detalle=True)
+    ritmo, a_reforzar = _ritmo_del_mes(datos, todos_los_dias=False)
+    anio, mes = datos['periodo']['anio'], datos['periodo']['mes']
+    filtros = datos['filtros']
+    filtro_ventas = {}
+    if filtros['regional']:
+        filtro_ventas['id_punto_venta__regional'] = filtros['regional']
+    if filtros['marca']:
+        filtro_ventas['id_producto__marca'] = filtros['marca']
+    if filtros['id_punto_venta']:
+        filtro_ventas['id_punto_venta'] = filtros['id_punto_venta']
+    ventas = _ventas_del_detalle(canal, anio, mes, **filtro_ventas)
+    # Se listan las más nuevas (`VENTAS_EN_DETALLE`); el total dice cuántas hay.
+    total = (
+        len(ventas)
+        if len(ventas) < VENTAS_EN_DETALLE
+        else solo_lo_que_tiene_meta(
+            canal.venta.objects.filter(
+                fecha_venta__year=anio, fecha_venta__month=mes, **filtro_ventas
+            ),
+            canal,
+            anio,
+            mes,
+        ).count()
+    )
+    return Response(
+        {
+            **datos,
+            'ritmo': ritmo,
+            'a_reforzar': a_reforzar,
+            'ventas': ventas,
+            'ventas_total': total,
+        }
+    )
+
+
+def vista_detalle_canal(canal: Canal):
+    """La vista del detalle del canal completo, para el final del tablero."""
+
+    @api_view(['GET'])
+    @permission_classes([HasBiTradeApp])
+    def detalle_canal(request):
+        return detalle_canal_de(request, canal)
+
+    detalle_canal.__name__ = f'detalle_canal_{canal.codigo}'
+    return detalle_canal
 
 
 def vista_detalle_punto(canal: Canal):
@@ -2546,32 +2678,73 @@ def _calcular_dia(request, canal: Canal = CLARO) -> dict:
         """La cuota del día: la meta del mes entre los días hábiles."""
         return round(mensual / cuantos_habiles) if cuantos_habiles else 0
 
-    def agrupar(campo: str):
-        """Cruza la venta del día con la cuota del día por una misma dimensión."""
-        reales = {
-            fila[campo]: fila
-            for fila in ventas.values(campo).annotate(
-                cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
-                dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
-                puntos=Coalesce(Sum('puntos_linea', output_field=IntegerField()), Value(0)),
+    # Una consulta por lado, por punto y producto: los totales y los cuatro
+    # cortes salen de ahí en Python, sin volver a la base por cada corte.
+    filas_venta = list(
+        ventas.values('id_punto_venta', 'id_producto').annotate(
+            cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
+            dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
+            puntos=Coalesce(Sum('puntos_linea', output_field=IntegerField()), Value(0)),
+            operaciones=Count('pk'),
+        )
+    )
+    filas_meta = list(
+        metas.values(
+            *(('id_punto_venta', 'id_producto') if por_producto else ('id_punto_venta',))
+        ).annotate(
+            cantidad=Coalesce(Sum('unidades_meta_linea'), Value(0)),
+            dinero=Coalesce(Sum('dinero_meta_linea', output_field=IntegerField()), Value(0)),
+            puntos=Coalesce(Sum('puntos_meta_linea', output_field=IntegerField()), Value(0)),
+        )
+    )
+    puntos_de = {
+        fila['id_punto_venta']: fila
+        for fila in canal.punto.objects.values('id_punto_venta', 'nombre_pdv', 'regional')
+    }
+    con_producto = {fila['id_producto'] for fila in filas_venta} | {
+        fila['id_producto'] for fila in filas_meta if 'id_producto' in fila
+    }
+    productos_de = {
+        fila['id_producto']: fila
+        for fila in canal.producto.objects.filter(pk__in=con_producto).values(
+            'id_producto', 'nombre_producto', 'marca'
+        )
+    }
+
+    def del_punto(campo: str):
+        return lambda fila: (puntos_de.get(fila['id_punto_venta']) or {}).get(campo)
+
+    def del_producto(campo: str):
+        return lambda fila: (productos_de.get(fila['id_producto']) or {}).get(campo)
+
+    #: corte → cómo se saca su clave de una fila. Los puntos y los productos van
+    #: por nombre, como siempre en esta hoja.
+    clave_del_corte = {
+        'regional': del_punto('regional'),
+        'puntos': del_punto('nombre_pdv'),
+        'marcas': del_producto('marca'),
+        'productos': del_producto('nombre_producto'),
+    }
+
+    def sumar(filas, clave_de) -> dict:
+        total: dict = {}
+        for fila in filas:
+            destino = total.setdefault(
+                clave_de(fila), {'cantidad': 0, 'dinero': 0, 'puntos': 0}
             )
-        }
+            for campo in ('cantidad', 'dinero', 'puntos'):
+                destino[campo] += fila[campo]
+        return total
+
+    def agrupar(corte: str):
+        """Cruza la venta del día con la cuota del día por una misma dimensión."""
+        clave_de = clave_del_corte[corte]
+        reales = sumar(filas_venta, clave_de)
         objetivos = (
             {}
             # La meta de una tienda no se reparte por producto ni por marca.
-            if not por_producto and campo.startswith('id_producto')
-            else {
-                fila[campo]: fila
-                for fila in metas.values(campo).annotate(
-                    cantidad=Coalesce(Sum('unidades_meta_linea'), Value(0)),
-                    dinero=Coalesce(
-                        Sum('dinero_meta_linea', output_field=IntegerField()), Value(0)
-                    ),
-                    puntos=Coalesce(
-                        Sum('puntos_meta_linea', output_field=IntegerField()), Value(0)
-                    ),
-                )
-            }
+            if not por_producto and corte in ('marcas', 'productos')
+            else sumar(filas_meta, clave_de)
         )
 
         filas = []
@@ -2602,17 +2775,13 @@ def _calcular_dia(request, canal: Canal = CLARO) -> dict:
         filas.sort(key=lambda f: f['cumplimiento_dinero'], reverse=True)
         return filas
 
-    real = ventas.aggregate(
-        cantidad=Coalesce(Sum('cantidad_vendida'), Value(0)),
-        dinero=Coalesce(Sum('dinero_linea', output_field=IntegerField()), Value(0)),
-        puntos=Coalesce(Sum('puntos_linea', output_field=IntegerField()), Value(0)),
-        operaciones=Count('id_venta'),
-    )
-    objetivo = metas.aggregate(
-        cantidad=Coalesce(Sum('unidades_meta_linea'), Value(0)),
-        dinero=Coalesce(Sum('dinero_meta_linea', output_field=IntegerField()), Value(0)),
-        puntos=Coalesce(Sum('puntos_meta_linea', output_field=IntegerField()), Value(0)),
-    )
+    real = {
+        campo: sum(fila[campo] for fila in filas_venta)
+        for campo in ('cantidad', 'dinero', 'puntos', 'operaciones')
+    }
+    objetivo = {
+        campo: sum(fila[campo] for fila in filas_meta) for campo in ('cantidad', 'dinero', 'puntos')
+    }
     meta_dinero = diaria(objetivo['dinero'])
     meta_cantidad = diaria(objetivo['cantidad'])
     meta_puntos = diaria(objetivo['puntos'])
@@ -2659,10 +2828,10 @@ def _calcular_dia(request, canal: Canal = CLARO) -> dict:
             'cumplimiento_cantidad': _porcentaje(real['cantidad'], meta_cantidad),
             'cumplimiento_puntos': _porcentaje(real['puntos'], meta_puntos),
         },
-        'por_regional': agrupar(CORTES_DIA['regional'][1]),
-        'por_punto_venta': agrupar(CORTES_DIA['puntos'][1]),
-        'por_marca': agrupar(CORTES_DIA['marcas'][1]),
-        'por_producto': agrupar(CORTES_DIA['productos'][1]),
+        'por_regional': agrupar('regional'),
+        'por_punto_venta': agrupar('puntos'),
+        'por_marca': agrupar('marcas'),
+        'por_producto': agrupar('productos'),
         'puntos_venta': puntos_del_tablero(canal, anio, mes),
     }
     return datos if canal.con_puntos else _sin_puntos(datos)

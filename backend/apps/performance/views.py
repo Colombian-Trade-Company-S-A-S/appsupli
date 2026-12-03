@@ -20,6 +20,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.consultas import sin_fotos, usuarios_sin_foto
 from apps.accounts.models import User
 from apps.core.excel import ErrorDeFila, construir_plantilla, leer_archivo
 
@@ -152,15 +153,20 @@ def objetivos_para_serializar():
     cada fila pide tres usuarios más por su cuenta (N+1). El jefe del jefe del
     colaborador también: es quien aprueba a asesores y promotores.
     """
-    return Objetivo.objects.select_related(
-        'colaborador__manager__manager',
-        'registrado_por',
-        'responsable_resultado',
-        'resultado__cargado_por',
-        'resultado__validado_por',
-        'resultado__feedback_por',
+    # Siete usuarios por fila: sin `sin_fotos`, cada objetivo traía sus siete fotos.
+    return sin_fotos(
+        Objetivo.objects.select_related(
+            'colaborador__manager__manager',
+            'registrado_por',
+            'responsable_resultado',
+            'resultado__cargado_por',
+            'resultado__validado_por',
+            'resultado__feedback_por',
+        )
     ).prefetch_related(
-        'resultado__evidencias', 'resultado__historial__autor', 'historial__autor'
+        'resultado__evidencias',
+        usuarios_sin_foto('resultado__historial__autor'),
+        usuarios_sin_foto('historial__autor'),
     )
 
 
@@ -172,8 +178,8 @@ def _resultado_para_serializar(pk) -> Resultado:
     su autor por separado, y la consulta crecía con la historia del resultado.
     """
     return (
-        Resultado.objects.select_related('cargado_por', 'validado_por', 'feedback_por')
-        .prefetch_related('evidencias', 'historial__autor')
+        sin_fotos(Resultado.objects.select_related('cargado_por', 'validado_por', 'feedback_por'))
+        .prefetch_related('evidencias', usuarios_sin_foto('historial__autor'))
         .get(pk=pk)
     )
 
@@ -506,13 +512,15 @@ def opciones(request):
     a_cargo = User.objects.filter(is_active=True, manager=request.user)
     if puede_autogestionar(request.user):
         a_cargo = a_cargo | User.objects.filter(pk=request.user.pk)
-    equipo = a_cargo.select_related(*relaciones).order_by('first_name')
+    equipo = sin_fotos(a_cargo.select_related(*relaciones)).order_by('first_name')
     compania = (
-        User.objects.filter(is_active=True).select_related(*relaciones).order_by('first_name')
+        sin_fotos(User.objects.filter(is_active=True).select_related(*relaciones)).order_by(
+            'first_name'
+        )
         if puede_ver_todo(request.user)
         else []
     )
-    aprueba = _aprueba_sin_ser_jefe(request.user).select_related(*relaciones).order_by(
+    aprueba = sin_fotos(_aprueba_sin_ser_jefe(request.user).select_related(*relaciones)).order_by(
         'first_name'
     )
     return Response(
@@ -603,8 +611,10 @@ def resumen(request):
 
 def _objetivo_visible(request, pk) -> Objetivo:
     objetivo = (
-        Objetivo.objects.select_related(
-            'colaborador__manager__manager', 'responsable_resultado', 'resultado'
+        sin_fotos(
+            Objetivo.objects.select_related(
+                'colaborador__manager__manager', 'responsable_resultado', 'resultado'
+            )
         )
         .filter(pk=pk)
         .first()

@@ -87,7 +87,7 @@ def item_detail(cycle, evaluatee, assignments=None):
                 evaluatee=evaluatee,
                 status=AssignmentStatus.COMPLETED,
                 is_active=True,
-            ).select_related('evaluator')
+            ).select_related('evaluator').defer('evaluator__foto')
         )
     if not assignments:
         return [], []
@@ -222,7 +222,7 @@ def recompute_result(cycle, evaluatee):
     assignments = list(
         Assignment.objects.filter(
             cycle=cycle, evaluatee=evaluatee, status=AssignmentStatus.COMPLETED, is_active=True
-        ).select_related('evaluator')
+        ).select_related('evaluator').defer('evaluator__foto')
     )
     if not assignments:
         Result.objects.filter(cycle=cycle, evaluatee=evaluatee).delete()
@@ -533,6 +533,7 @@ def consolidated_items(results):
             status=AssignmentStatus.COMPLETED,
             is_active=True,
         ).select_related('cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager')
+        .defer('evaluatee__foto', 'evaluatee__manager__foto')
         if (a.cycle_id, a.evaluatee_id) in pairs
     ]
     if not assignments:

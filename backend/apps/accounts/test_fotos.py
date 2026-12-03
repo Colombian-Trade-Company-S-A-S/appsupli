@@ -121,3 +121,37 @@ def test_la_imagen_vacia_de_odoo_no_borra_ni_reemplaza_la_foto():
     assert sincronizar_fotos(cliente) == 0
     ana.refresh_from_db()
     assert bytes(ana.foto) == JPEG
+
+
+# ── Nadie trae la foto sin pedirla ─────────────────────────────────────────
+
+
+def _con_jefe():
+    jefe = User.objects.create_user(
+        email='jefe@supli.tech', username='jefe', first_name='Jefe', password='clave-123-segura'
+    )
+    ana = _usuario()
+    ana.manager = jefe
+    ana.save(update_fields=['manager'])
+    return jefe, ana
+
+
+def test_precargar_usuarios_sin_foto():
+    """Un `prefetch_related` de usuarios pasa por el manager base; el helper usa `User.objects`."""
+    from apps.accounts.consultas import usuarios_sin_foto
+
+    _con_jefe()
+    ana = User.objects.prefetch_related(usuarios_sin_foto('manager')).get(email='ana@supli.tech')
+    assert 'foto' in ana.manager.get_deferred_fields()
+
+
+def test_sin_fotos_aplaza_la_foto_de_cada_usuario_del_select_related():
+    from apps.accounts.consultas import sin_fotos
+
+    _con_jefe()
+    ana = sin_fotos(User.objects.select_related('manager__manager')).get(email='ana@supli.tech')
+    assert 'foto' in ana.get_deferred_fields()
+    assert 'foto' in ana.manager.get_deferred_fields()
+    # Sin `select_related` no hay nada que aplazar: la consulta queda igual.
+    consulta = User.objects.all()
+    assert sin_fotos(consulta) is consulta

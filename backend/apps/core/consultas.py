@@ -37,6 +37,20 @@ class Medicion:
             for consulta in self._captura.captured_queries
         )
 
+    @property
+    def con_foto(self) -> list[str]:
+        """
+        Las consultas que traen la foto de perfil de algún usuario.
+
+        Pesa decenas de KB por persona: en un listado es la foto de cada fila
+        para mostrar un nombre. Lo normal es que esté vacía (ver `sin_fotos`).
+        """
+        return [
+            consulta['sql'][:160]
+            for consulta in self._captura.captured_queries
+            if re.search(r'\."foto"', consulta['sql'])
+        ]
+
 
 def mismo_costo(pocos: Medicion, muchos: Medicion) -> None:
     """Falla si con más datos hubo más consultas, y dice cuáles se multiplicaron."""

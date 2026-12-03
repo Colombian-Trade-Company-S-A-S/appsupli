@@ -89,7 +89,9 @@ def exportar_seguimiento(request):
     mes = _a_mes(request.query_params.get('periodo'))
     _, consulta = _personas_a_revisar(request.user)
     personas = list(
-        consulta.select_related('area', 'manager').order_by('first_name', 'last_name')
+        consulta.select_related('area', 'manager')
+        .defer('manager__foto')
+        .order_by('first_name', 'last_name')
     )
     ids = [p.pk for p in personas]
     hoy = timezone.localdate()
@@ -117,7 +119,9 @@ def exportar_seguimiento(request):
     asignaciones = list(
         Assignment.objects.filter(
             cycle__status=CycleStatus.ACTIVE, is_active=True, evaluator_id__in=ids
-        ).select_related('cycle', 'evaluator', 'evaluatee')
+        )
+        .select_related('cycle', 'evaluator', 'evaluatee')
+        .defer('evaluator__foto', 'evaluatee__foto')
     )
     valoracion_de: dict[int, list] = {}
     for tarea in asignaciones:

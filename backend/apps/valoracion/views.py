@@ -13,6 +13,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.consultas import sin_fotos
+
 from . import scoring
 from .api_permissions import (
     CanConfigure,
@@ -152,7 +154,7 @@ class CycleViewSet(ValuationViewSet):
     def get_queryset(self):
         activas = Q(assignments__is_active=True)
         return (
-            Cycle.objects.select_related('created_by')
+            sin_fotos(Cycle.objects.select_related('created_by'))
             .annotate(
                 assignments_total=Count('assignments', filter=activas, distinct=True),
                 assignments_completed=Count(
@@ -195,8 +197,8 @@ class CycleViewSet(ValuationViewSet):
     def asignaciones(self, request, pk=None):
         """GET /ciclos/{id}/asignaciones — el tablero de quién evalúa a quién."""
         ciclo = self.get_object()
-        qs = Assignment.objects.filter(cycle=ciclo).select_related(
-            'evaluator', 'evaluatee', 'cycle'
+        qs = sin_fotos(
+            Assignment.objects.filter(cycle=ciclo).select_related('evaluator', 'evaluatee', 'cycle')
         )
         rol = request.query_params.get('evaluator_role')
         estado = request.query_params.get('status')
@@ -219,8 +221,8 @@ class CycleViewSet(ValuationViewSet):
         areas = request.data.get('areas') or []
         con_autoevaluacion = bool(request.data.get('self_evaluation'))
 
-        personas = User.objects.filter(is_active=True, manager__isnull=False).select_related(
-            'manager'
+        personas = sin_fotos(
+            User.objects.filter(is_active=True, manager__isnull=False).select_related('manager')
         )
         if areas:
             personas = personas.filter(area_id__in=areas)
@@ -300,6 +302,7 @@ class CycleViewSet(ValuationViewSet):
             Assignment.objects.filter(cycle=ciclo, is_active=True)
             .exclude(status=AssignmentStatus.COMPLETED)
             .select_related('evaluator', 'evaluatee', 'cycle')
+            .defer('evaluator__foto', 'evaluatee__foto')
             .order_by('evaluator__first_name', 'evaluatee__first_name')
         )
         filas = []
@@ -327,9 +330,9 @@ def _cycle_progress(ciclo) -> dict:
 
 
 class AssignmentViewSet(ValuationViewSet):
-    queryset = Assignment.objects.select_related('cycle', 'evaluator', 'evaluatee').order_by(
-        'cycle', 'evaluatee__first_name'
-    )
+    queryset = sin_fotos(
+        Assignment.objects.select_related('cycle', 'evaluator', 'evaluatee')
+    ).order_by('cycle', 'evaluatee__first_name')
     serializer_class = AssignmentSerializer
     permission_classes = [HasValuationApp, CanManageCycles]
     filterset_fields = ('cycle', 'evaluator', 'evaluatee', 'status', 'evaluator_role', 'is_active')
@@ -391,6 +394,7 @@ class MyEvaluationViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             Assignment.objects.filter(evaluator=self.request.user, is_active=True)
             .select_related('cycle', 'evaluatee', 'evaluatee__area')
+            .defer('evaluatee__foto')
             .order_by('status', 'cycle__end_date', 'evaluatee__first_name')
         )
 
@@ -591,8 +595,8 @@ class MyEvaluationViewSet(viewsets.ReadOnlyModelViewSet):
 
 def visible_results(user):
     """Resultados que una persona puede ver, según su rol en el módulo."""
-    qs = Result.objects.select_related(
-        'cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager'
+    qs = sin_fotos(
+        Result.objects.select_related('cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager')
     )
     if can_view_all(user) or can_view_dashboard(user):
         return qs
@@ -632,7 +636,9 @@ class ResultViewSet(viewsets.ReadOnlyModelViewSet):
                 evaluatee=resultado.evaluatee,
                 status=AssignmentStatus.COMPLETED,
                 is_active=True,
-            ).select_related('evaluator')
+            )
+            .select_related('evaluator')
+            .defer('evaluator__foto')
         )
 
         rol = request.query_params.get('evaluator_role') or ''
@@ -725,6 +731,7 @@ class ResultViewSet(viewsets.ReadOnlyModelViewSet):
         resultados = list(
             Result.objects.filter(evaluatee=request.user)
             .select_related('cycle', 'evaluatee', 'evaluatee__area', 'evaluatee__manager')
+            .defer('evaluatee__foto', 'evaluatee__manager__foto')
             .order_by('-cycle__start_date')
         )
         consolidado = scoring.consolidate_people(resultados)
@@ -782,8 +789,10 @@ class ActionPlanViewSet(ValuationViewSet):
 
     def get_queryset(self):
         usuario = self.request.user
-        qs = ActionPlan.objects.select_related(
-            'result', 'result__cycle', 'result__evaluatee', 'owner', 'created_by'
+        qs = sin_fotos(
+            ActionPlan.objects.select_related(
+                'result', 'result__cycle', 'result__evaluatee', 'owner', 'created_by'
+            )
         ).order_by('status', 'due_date')
         if can_view_all(usuario) or can_view_dashboard(usuario):
             return qs
@@ -831,6 +840,7 @@ class HierarchyViewSet(viewsets.ModelViewSet):
         return (
             User.objects.filter(is_active=True)
             .select_related('area', 'manager')
+            .defer('manager__foto')
             .prefetch_related('team')
             .order_by('first_name', 'last_name')
         )
@@ -942,6 +952,7 @@ def options(request):
             'people': PersonSerializer(
                 User.objects.filter(is_active=True)
                 .select_related('area', 'manager')
+                .defer('manager__foto')
                 .order_by('first_name', 'last_name'),
                 many=True,
             ).data,
