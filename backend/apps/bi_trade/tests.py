@@ -4580,6 +4580,63 @@ def test_la_cuota_y_el_dia_de_tmk(app_bi_trade, catalogo_tmk):
     assert dia['totales']['cumplimientoDinero'] == 200.0
 
 
+def test_la_meta_tmk_del_historico_vale_los_pesos_con_que_se_fijo(app_bi_trade, catalogo_tmk):
+    """El Power BI fijó la meta en pesos con otro precio: el mes cuadra con lo de entonces."""
+    tienda, audifonos = catalogo_tmk
+    # 25 unidades a 207.289,92 cada una, aunque el producto vale 250.000.
+    meta = MetaComercialTmk.objects.create(
+        id_producto=audifonos, id_punto_venta=tienda, fecha_meta=date(2026, 3, 1),
+        meta_cantidad=25, meta_dinero_fija=5_182_248,
+    )
+    # Abril no tiene pesos fijados: unidades × precio, como siempre.
+    MetaComercialTmk.objects.create(
+        id_producto=audifonos, id_punto_venta=tienda, fecha_meta=date(2026, 4, 1),
+        meta_cantidad=2,
+    )
+    editor = _editor(app_bi_trade)
+
+    marzo = editor.get('/api/bi-trade/tmk/avance-mensual?anio=2026&mes=3').json()
+    assert (marzo['totales']['metaDinero'], marzo['totales']['metaCantidad']) == (5_182_248, 25)
+    # Marzo de 2026 tiene 25 días hábiles.
+    dia = editor.get('/api/bi-trade/tmk/cumplimiento-diario?fecha=2026-03-04').json()
+    assert dia['totales']['metaDinero'] == 207_290
+    abril = editor.get('/api/bi-trade/tmk/avance-mensual?anio=2026&mes=4').json()
+    assert abril['totales']['metaDinero'] == 500_000
+
+    metas = {m['fechaMeta']: m for m in editor.get('/api/bi-trade/tmk/metas').json()['items']}
+    assert (metas['2026-03-01']['precioVentaColtrade'], metas['2026-03-01']['metaDinero']) == (
+        207_290,
+        5_182_248,
+    )
+    assert (metas['2026-04-01']['precioVentaColtrade'], metas['2026-04-01']['metaDinero']) == (
+        250_000,
+        500_000,
+    )
+    # El registro suelto, sin la anotación del listado, da lo mismo.
+    assert MetaComercialTmk.objects.get(pk=meta.pk).meta_dinero == 5_182_248
+
+
+def test_cambiar_la_meta_tmk_del_historico_le_quita_los_pesos_fijados(app_bi_trade, catalogo_tmk):
+    tienda, audifonos = catalogo_tmk
+    meta = MetaComercialTmk.objects.create(
+        id_producto=audifonos, id_punto_venta=tienda, fecha_meta=date(2026, 3, 1),
+        meta_cantidad=25, meta_dinero_fija=5_182_248,
+    )
+    editor = _editor(app_bi_trade)
+
+    # Lo mismo de antes no la toca.
+    igual = editor.patch(f'/api/bi-trade/tmk/metas/{meta.pk}', {'metaCantidad': 25}, format='json')
+    assert igual.status_code == 200, igual.data
+    meta.refresh_from_db()
+    assert meta.meta_dinero_fija == 5_182_248
+
+    cambio = editor.patch(f'/api/bi-trade/tmk/metas/{meta.pk}', {'metaCantidad': 30}, format='json')
+    assert cambio.status_code == 200, cambio.data
+    assert cambio.json()['metaDinero'] == 30 * 250_000
+    meta.refresh_from_db()
+    assert meta.meta_dinero_fija is None
+
+
 def test_los_crud_de_tmk_escriben_en_sus_tablas(app_bi_trade):
     marca('JBL')
     editor = _editor(app_bi_trade)

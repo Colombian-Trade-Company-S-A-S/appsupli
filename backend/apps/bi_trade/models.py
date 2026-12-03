@@ -163,11 +163,17 @@ class ValorizadaAlPrecioDelMes:
         # El listado lo trae anotado (`precio_mes`); el registro suelto lo calcula.
         if 'precio_mes' in self.__dict__:
             return self.precio_mes
+        fija = getattr(self, 'meta_dinero_fija', None)
+        if fija is not None and self.meta_cantidad:
+            return round(fija / self.meta_cantidad)
         return self.id_producto.precio_del_mes(self.fecha_meta.year, self.fecha_meta.month)
 
     @property
     def meta_dinero(self) -> int | None:
-        """La meta en pesos. Sin precio, no hay dinero."""
+        """La meta en pesos: la fijada si la tiene; si no, unidades × precio del mes."""
+        fija = getattr(self, 'meta_dinero_fija', None)
+        if fija is not None:
+            return fija
         precio = self.precio_de_meta
         return None if precio is None else self.meta_cantidad * precio
 
@@ -1153,8 +1159,15 @@ class InventarioTmk(TimeStampedModel):
 class MetaComercialTmk(ValorizadaAlPrecioDelMes, TimeStampedModel):
     """Meta de un producto en una tienda Tmk Ecommerce Claro, en unidades.
 
-    Igual que en Claro, solo se guardan las unidades: el dinero sale del precio
-    Coltrade del producto. Este canal no mide en puntos.
+    Igual que en Claro, el dinero sale de las unidades por el precio Coltrade
+    del producto. Este canal no mide en puntos.
+
+    La excepción es el histórico que venía del Power BI: allá la meta se fijó
+    en pesos, a veces con un precio distinto al de la venta (el Echo Dot a
+    207.290 cuando se vendía a 220.525) o con unidades partidas (41,8). Esa
+    meta guarda sus pesos en `meta_dinero_fija` y vale eso, para que el mes
+    cuadre con lo que se midió entonces. Cambiarle las unidades, el producto o
+    la fecha la borra: desde ahí vale unidades × precio, como cualquier otra.
     """
 
     id_meta = models.AutoField('id de la meta', primary_key=True, db_column='id_meta_tmk')
@@ -1174,6 +1187,12 @@ class MetaComercialTmk(ValorizadaAlPrecioDelMes, TimeStampedModel):
     )
     fecha_meta = models.DateField('fecha de la meta')
     meta_cantidad = models.PositiveIntegerField('meta de unidades')
+    meta_dinero_fija = models.PositiveBigIntegerField(
+        'meta en dinero fijada',
+        null=True,
+        blank=True,
+        help_text='Vacío: unidades × precio Coltrade del mes.',
+    )
 
     class Meta:
         db_table = 'bi_trade_metas_tmk'

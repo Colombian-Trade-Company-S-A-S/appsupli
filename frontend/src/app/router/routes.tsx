@@ -58,6 +58,8 @@ const FormularioPublicoBelkin = lazy(
 const CumplimientoDiarioPage = lazy(
   () => import('@/modules/bi-trade/pages/CumplimientoDiarioPage'),
 );
+const AnalisisPage = lazy(() => import('@/modules/bi-trade/pages/AnalisisPage'));
+const VariacionesPage = lazy(() => import('@/modules/bi-trade/pages/VariacionesPage'));
 
 // ── Supli Performance · Objetivos y KPIs ──────────────────────────────────
 const PerformanceInicioPage = lazy(
@@ -125,8 +127,15 @@ const informe = (nombre: string, children: RouteObject[]): RouteObject => ({
   children,
 });
 
-/** Homecenter, Falabella y Tmk: el tablero y sus CRUD, con la fuente del canal. */
-const rutasDeCanal = (canal: 'hc' | 'falabella' | 'tmk', metas: ReactNode): RouteObject => ({
+/**
+ * Homecenter, Falabella y Tmk: el tablero y sus CRUD, con la fuente del canal.
+ * `hojas` son las que solo tiene ese canal (Tmk: Análisis y Variaciones).
+ */
+const rutasDeCanal = (
+  canal: 'hc' | 'falabella' | 'tmk',
+  metas: ReactNode,
+  hojas: RouteObject[] = [],
+): RouteObject => ({
   path: `bi-trade/ventas-${canal}`,
   element: withSuspense(<CanalLayout canal={canal} />),
   children: [
@@ -140,6 +149,7 @@ const rutasDeCanal = (canal: 'hc' | 'falabella' | 'tmk', metas: ReactNode): Rout
     { path: 'punto/:id', element: withSuspense(<PuntoVentaDetallePage />) },
     { path: 'regional/:nombre', element: withSuspense(<RegionalDetallePage />) },
     { path: 'metas', element: withSuspense(metas) },
+    ...hojas,
   ],
 });
 
@@ -243,7 +253,12 @@ const routes: RouteObject[] = [
               // La meta de HC es por tienda y mes, en pesos: su propia página.
               informe('hc', [rutasDeCanal('hc', <MetasHcPage />)]),
               informe('falabella', [rutasDeCanal('falabella', <MetasPage />)]),
-              informe('tmk', [rutasDeCanal('tmk', <MetasPage />)]),
+              informe('tmk', [
+                rutasDeCanal('tmk', <MetasPage />, [
+                  { path: 'analisis', element: withSuspense(<AnalisisPage />) },
+                  { path: 'variaciones', element: withSuspense(<VariacionesPage />) },
+                ]),
+              ]),
               informe('belkin', [
                 {
                   path: 'bi-trade/plan-recomiendame-belkin',

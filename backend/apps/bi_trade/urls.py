@@ -208,5 +208,9 @@ urlpatterns = [
         _tmk.cumplimiento_diario_tmk_exportar,
         name='tmk-cumplimiento-diario-exportar',
     ),
+    # Las hojas que en el Power BI de Tmk e Ecommerce eran «Análisis de
+    # información» y «Variaciones».
+    path('tmk/analisis', _tmk.analisis_tmk, name='tmk-analisis'),
+    path('tmk/variaciones', _tmk.variaciones_tmk, name='tmk-variaciones'),
     *router.urls,
 ]

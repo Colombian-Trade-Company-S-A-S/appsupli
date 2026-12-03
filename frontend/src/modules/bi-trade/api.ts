@@ -783,6 +783,134 @@ export interface FiltrosDia {
   id_punto_venta?: string;
 }
 
+// ── Análisis de información y Variaciones (Tmk) ────────────────────────────
+
+/** Los cortes de las dos hojas que vienen del Power BI de Tmk e Ecommerce. */
+export interface CortesAnalisis {
+  id_punto_venta?: string;
+  marca?: string;
+  id_producto?: string;
+}
+
+/** Un mes y un tramo de sus días: del `dia_desde` al `dia_hasta`. */
+export interface FiltrosAnalisis extends CortesAnalisis {
+  anio: number;
+  mes: number;
+  /** Sin él, del 1. */
+  dia_desde?: number;
+  /** Sin él, hasta el último día del mes, o hasta el último con ventas si es el mes en curso. */
+  dia_hasta?: number;
+}
+
+/** Contra la meta: la meta del mes, lo vendido en el corte y lo que se debería llevar. */
+export interface MedidaMeta {
+  metaDinero: number;
+  metaCantidad: number;
+  ventasDinero: number;
+  ventasCantidad: number;
+  cumplimiento: number;
+  cumplimientoCantidad: number;
+  deberiaDinero: number;
+  deberiaCantidad: number;
+  diferenciaDinero: number;
+  diferenciaCantidad: number;
+}
+
+export interface FilaMeta extends MedidaMeta {
+  key: string;
+  label: string;
+  marca?: string | null;
+}
+
+/** Un periodo contra otro: el año pasado o el mes anterior. Variación en %, o null sin nada antes. */
+export interface MedidaComparacion {
+  actualDinero: number;
+  actualCantidad: number;
+  anteriorDinero: number;
+  anteriorCantidad: number;
+  diferenciaDinero: number;
+  diferenciaCantidad: number;
+  variacionDinero: number | null;
+  variacionCantidad: number | null;
+}
+
+export interface FilaComparacion extends MedidaComparacion {
+  key: string;
+  label: string;
+  marca?: string | null;
+}
+
+export interface Comparacion {
+  /** Los días con que se compara; null si el otro mes no tiene esos días. */
+  periodo: { desde: string; hasta: string } | null;
+  totales: MedidaComparacion & { productosAbajo: number; productosArriba: number };
+  porDia: ({ dia: number } & Pick<
+    MedidaComparacion,
+    'actualDinero' | 'actualCantidad' | 'anteriorDinero' | 'anteriorCantidad'
+  >)[];
+  porPuntoVenta: (FilaComparacion & { productos: FilaComparacion[] })[];
+  porMarca: FilaComparacion[];
+  porProducto: FilaComparacion[];
+}
+
+export interface AnalisisInformacion {
+  periodo: {
+    anio: number;
+    mes: number;
+    valor: string;
+    nombre: string;
+    diaDesde: number;
+    diaHasta: number;
+    diasDelMes: number;
+    desde: string;
+    hasta: string;
+    habilesDelMes: number;
+    habilesCorridos: number;
+  };
+  puntosVenta: { idPuntoVenta: string; nombrePdv: string }[];
+  contraMeta: {
+    totales: MedidaMeta;
+    porPuntoVenta: (FilaMeta & { productos: FilaMeta[] })[];
+  };
+  contraAnioPasado: Comparacion;
+  contraMesAnterior: Comparacion;
+}
+
+/** Un rango de meses: `'2026-01'` a `'2026-12'`. Sin ellos, los últimos doce. */
+export interface FiltrosVariaciones extends CortesAnalisis {
+  desde?: string;
+  hasta?: string;
+}
+
+/** Un mes de una fila de Variaciones, con lo que cambió contra el mes anterior. */
+export interface CeldaVariacion {
+  dinero: number;
+  cantidad: number;
+  variacionDinero: number | null;
+  variacionCantidad: number | null;
+}
+
+export interface FilaVariacion {
+  key: string;
+  label: string;
+  marca?: string | null;
+  totalDinero: number;
+  totalCantidad: number;
+  /** Un elemento por mes, en el orden de `meses`. */
+  meses: CeldaVariacion[];
+}
+
+export interface Variaciones {
+  periodo: { desde: string; hasta: string };
+  meses: { valor: string; anio: number; mes: number; nombre: string }[];
+  serie: CeldaVariacion[];
+  totales: { dinero: number; cantidad: number };
+  puntosVenta: { idPuntoVenta: string; nombrePdv: string }[];
+  porPuntoVenta: FilaVariacion[];
+  porMarca: FilaVariacion[];
+  porProducto: FilaVariacion[];
+}
+
 /** Un tramo de la escala diaria: tantas ventas, tantos tickets. */
 export interface EscalaTicket {
   idEscala?: number;
@@ -1420,6 +1548,15 @@ export const biTradeApiTmk = {
    * archivo vende productos que no existen pregunta cuáles crear.
    */
   importarInforme: importarInformeEn('/tmk/importar-informe'),
+  /** «Análisis de información»: el corte contra la meta, el año pasado y el mes anterior. */
+  analisis: (filtros: FiltrosAnalisis) =>
+    api.get<AnalisisInformacion>(
+      `${RUTA}/tmk/analisis`,
+      filtros as unknown as Record<string, unknown>,
+    ),
+  /** «Variaciones»: lo vendido cada mes contra el mes anterior. */
+  variaciones: (filtros: FiltrosVariaciones) =>
+    api.get<Variaciones>(`${RUTA}/tmk/variaciones`, filtros as unknown as Record<string, unknown>),
 };
 
 // ── Plan Partners ──────────────────────────────────────────────────────────

@@ -1047,6 +1047,12 @@ class MetaViewSet(BiTradeViewSet):
             **anotaciones_meta(self.canal, self.con_puntos)
         )
 
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        # El precio anotado era el de la meta antes del cambio (otro mes, otros
+        # pesos fijados): la respuesta lo vuelve a calcular.
+        serializer.instance.__dict__.pop('precio_mes', None)
+
     def agregados(self):
         agregados = {
             'meta_cantidad': Coalesce(Sum('meta_cantidad'), Value(0)),

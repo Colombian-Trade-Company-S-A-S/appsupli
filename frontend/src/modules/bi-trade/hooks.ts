@@ -7,6 +7,7 @@ import {
   marcasApi,
   partnersApi,
   partnersTableroApi,
+  type FiltrosAnalisis,
   type FiltrosAvance,
   type FiltrosBelkin,
   type FiltrosConcurso,
@@ -15,6 +16,7 @@ import {
   type FiltrosDia,
   type FiltrosDashboard,
   type FiltrosPartners,
+  type FiltrosVariaciones,
   type AsesorApple,
   type CategoriaBelkin,
   type ProductoBelkin,
@@ -54,6 +56,8 @@ export const biTradeKeys = {
   tickets: (filtros: FiltrosConcurso) => ['bi-trade', 'tickets', filtros] as const,
   cumplimientoDiario: (filtros: FiltrosDia) =>
     ['bi-trade', 'cumplimiento-diario', filtros] as const,
+  analisis: (filtros: FiltrosAnalisis) => ['bi-trade', 'analisis', filtros] as const,
+  variaciones: (filtros: FiltrosVariaciones) => ['bi-trade', 'variaciones', filtros] as const,
   partnersOpciones: () => ['bi-trade', 'partners', 'opciones'] as const,
   partnersRegistros: (filtros: Record<string, unknown>) =>
     ['bi-trade', 'partners', 'registros', filtros] as const,
@@ -327,6 +331,28 @@ export function useCumplimientoDiario(filtros: FiltrosDia) {
   return useQuery({
     queryKey: llave(fuente, biTradeKeys.cumplimientoDiario(filtros)),
     queryFn: () => fuente.cumplimientoDiario(filtros),
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/** La hoja «Análisis de información». Solo la tienen los canales que la traen en su fuente. */
+export function useAnalisis(filtros: FiltrosAnalisis) {
+  const fuente = useFuente();
+  return useQuery({
+    queryKey: llave(fuente, biTradeKeys.analisis(filtros)),
+    queryFn: () => fuente.analisis!(filtros),
+    enabled: !!fuente.analisis,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/** La hoja «Variaciones». Solo la tienen los canales que la traen en su fuente. */
+export function useVariaciones(filtros: FiltrosVariaciones) {
+  const fuente = useFuente();
+  return useQuery({
+    queryKey: llave(fuente, biTradeKeys.variaciones(filtros)),
+    queryFn: () => fuente.variaciones!(filtros),
+    enabled: !!fuente.variaciones,
     placeholderData: (anterior) => anterior,
   });
 }

@@ -39,7 +39,7 @@ export interface ImportadorFalabella {
 }
 
 /** Una hoja del tablero. El orden de la lista es el de las pestañas. */
-export type HojaTablero = 'mes' | 'dia' | 'tickets';
+export type HojaTablero = 'mes' | 'dia' | 'tickets' | 'analisis' | 'variaciones';
 
 /** Los CRUD de un canal: los mismos recursos, cada canal con sus tablas. */
 export type RecursosCanal = Pick<
@@ -152,6 +152,10 @@ export interface FuenteDatos {
   importarFalabella?: ImportadorFalabella;
   /** Los reportes .xlsx del portal de Homecenter, desde el tablero. Solo HC. */
   importarHc?: ImportadorHc;
+  /** La hoja «Análisis de información», como en el Power BI. Solo Tmk, en la app. */
+  analisis?: typeof biTradeApiTmk.analisis;
+  /** La hoja «Variaciones», como en el Power BI. Solo Tmk, en la app. */
+  variaciones?: typeof biTradeApiTmk.variaciones;
 }
 
 /** Claro, con sesión: todo habilitado. */
@@ -233,6 +237,11 @@ export const fuenteTmk: FuenteDatos = {
   importarInforme: biTradeApiTmk.importarInforme,
   // En Tmk el detalle es solo por punto de venta: la regional no enlaza.
   detalleRegional: undefined,
+  // Las dos hojas del Power BI de Tmk e Ecommerce. Van aquí y no en
+  // `PERFILES` para que el enlace público, que no las tiene, no las muestre.
+  hojas: [...PERFILES.tmk.hojas, 'analisis', 'variaciones'],
+  analisis: biTradeApiTmk.analisis,
+  variaciones: biTradeApiTmk.variaciones,
 };
 
 export function FuenteDatosProvider({

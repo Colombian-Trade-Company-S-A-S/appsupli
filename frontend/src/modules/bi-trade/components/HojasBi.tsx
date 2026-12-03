@@ -1,5 +1,11 @@
 import { NavLink } from 'react-router-dom';
-import { CalendarCheckIcon, TicketIcon, TrendingUpIcon } from 'lucide-react';
+import {
+  ArrowUpDownIcon,
+  CalendarCheckIcon,
+  ScanSearchIcon,
+  TicketIcon,
+  TrendingUpIcon,
+} from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { useFuente, type HojaTablero } from '../fuente';
 
@@ -20,6 +26,18 @@ const HOJAS: Record<
     etiqueta: 'Concurso de tickets',
     corta: 'Tickets',
     icono: TicketIcon,
+  },
+  analisis: {
+    tramo: '/analisis',
+    etiqueta: 'Análisis de información',
+    corta: 'Análisis',
+    icono: ScanSearchIcon,
+  },
+  variaciones: {
+    tramo: '/variaciones',
+    etiqueta: 'Variaciones',
+    corta: 'Variaciones',
+    icono: ArrowUpDownIcon,
   },
 };
 

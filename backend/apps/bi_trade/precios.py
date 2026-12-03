@@ -25,7 +25,9 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from django.db.models import (
+    BigIntegerField,
     Case,
+    ExpressionWrapper,
     F,
     IntegerField,
     OuterRef,
@@ -184,9 +186,28 @@ def anotaciones_meta(canal, con_puntos: bool = True) -> dict:
             'unidades_meta': Value(0, output_field=IntegerField()),
         }
     precio = precio_de_meta(canal)
+    dinero = F('meta_cantidad') * precio
+    if hasattr(canal.meta, 'meta_dinero_fija'):
+        # La meta del histórico guarda los pesos con que se fijó (ver
+        # `MetaComercialTmk`): vale eso, y su precio es el que resulta de
+        # repartirlos entre las unidades, redondeado al peso.
+        cantidad = F('meta_cantidad')
+        dinero = Coalesce(F('meta_dinero_fija'), dinero, output_field=BigIntegerField())
+        precio = Case(
+            When(
+                meta_dinero_fija__isnull=False,
+                meta_cantidad__gt=0,
+                then=ExpressionWrapper(
+                    (F('meta_dinero_fija') + cantidad / 2) / cantidad,
+                    output_field=IntegerField(),
+                ),
+            ),
+            default=precio,
+            output_field=IntegerField(),
+        )
     anotaciones = {
         'precio_mes': precio,
-        'dinero_meta': F('meta_cantidad') * precio,
+        'dinero_meta': dinero,
         # Con su propio alias para que los cálculos sumen igual en todos los
         # canales, tengan la meta en unidades o no.
         'unidades_meta': F('meta_cantidad'),

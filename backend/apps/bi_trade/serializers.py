@@ -699,6 +699,21 @@ class MetaTmkSerializer(MetaSerializer):
             )
         ]
 
+    def validate(self, attrs):
+        """
+        La meta del histórico con pesos fijados los pierde si le cambian las
+        unidades, el producto o la fecha: esos pesos eran de la meta anterior.
+        Desde ahí vale unidades × precio del mes, como cualquier otra.
+        """
+        attrs = super().validate(attrs)
+        meta = self.instance
+        if meta is not None and meta.meta_dinero_fija is not None and any(
+            campo in attrs and attrs[campo] != getattr(meta, campo)
+            for campo in ('meta_cantidad', 'id_producto', 'fecha_meta')
+        ):
+            attrs['meta_dinero_fija'] = None
+        return attrs
+
 
 
 # ── Precios por periodo ────────────────────────────────────────────────────

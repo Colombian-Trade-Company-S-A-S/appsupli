@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from apps.core.excel import Columna
 
+from .analisis import calcular_analisis, calcular_variaciones
 from .api_permissions import HasBiTradeApp, PuedeEditar
 from .canales import TMK
 from .filters import InventarioTmkFilter, MetaTmkFilter, VentaTmkFilter
@@ -234,6 +235,20 @@ def cumplimiento_diario_tmk(request):
 @permission_classes([HasBiTradeApp])
 def cumplimiento_diario_tmk_exportar(request):
     return exportar_dia(request, TMK)
+
+
+@api_view(['GET'])
+@permission_classes([HasBiTradeApp])
+def analisis_tmk(request):
+    """La hoja «Análisis de información»: contra la meta, el año pasado y el mes anterior."""
+    return Response(calcular_analisis(request, TMK))
+
+
+@api_view(['GET'])
+@permission_classes([HasBiTradeApp])
+def variaciones_tmk(request):
+    """La hoja «Variaciones»: lo vendido cada mes contra el mes anterior."""
+    return Response(calcular_variaciones(request, TMK))
 
 
 @api_view(['POST'])

@@ -61,6 +61,8 @@ TMK = {
     'detalle_regional': False,
     'codigo_punto': 'el código del centro en el ERP',
     'codigo_producto': 'el código del material en el ERP (por ejemplo, 7023988)',
+    # Las hojas «Análisis de información» y «Variaciones» del Power BI.
+    'con_analisis': True,
 }
 
 
@@ -197,10 +199,15 @@ def glosario(g: Guia, c):
 
 def avance_del_mes(g: Guia, c):
     g.h1('El tablero: «Avance del mes»')
+    if c['con_concurso']:
+        otras = ', «Cumplimiento diario» y «Concurso de tickets»'
+    elif c.get('con_analisis'):
+        otras = ', «Cumplimiento diario», «Análisis de información» y «Variaciones»'
+    else:
+        otras = ' y «Cumplimiento diario»'
     g.p(
         'Es la primera hoja del informe y responde una pregunta: <b>¿vamos a llegar a la meta '
-        'este mes?</b> Arriba están las pestañas: «Avance del mes», «Cumplimiento diario»'
-        + (' y «Concurso de tickets»' if c['con_concurso'] else '') + '.'
+        f'este mes?</b> Arriba están las pestañas: «Avance del mes»{otras}.'
     )
     g.h2('Los filtros')
     g.vinetas([
@@ -343,6 +350,54 @@ def cumplimiento_diario(g: Guia, c):
         'día) y cuatro tablas: <b>por regional</b>, <b>por marca</b>, <b>por punto de venta</b> '
         '(ordenado por cumplimiento) y <b>por producto</b>. El botón <b>«Descargar día»</b> baja '
         'un Excel con los cuatro cortes.'
+    )
+
+
+def analisis_y_variaciones(g: Guia, c):
+    g.h1('«Análisis de información» y «Variaciones»')
+    g.p(
+        'Son las dos hojas que antes estaban en el Power BI de Tmk e Ecommerce, con los mismos '
+        'números. Arriba de cada una eliges si mirar en <b>Dinero</b> o en <b>Unidades</b>, y '
+        'filtras por punto de venta, marca y producto: los filtros mandan en toda la hoja.'
+    )
+    g.h2('«Análisis de información»: un corte del mes visto de tres maneras')
+    g.p(
+        'Eliges el <b>mes</b> con las flechas y el <b>corte</b>: del día X al día Y. Un mes que ya '
+        'pasó abre completo. El mes en curso abre hasta el último día con ventas cargadas, para '
+        'no comparar días que todavía no llegan contra días completos de antes.'
+    )
+    g.tabla(
+        ['Bloque', 'Qué te dice'],
+        [
+            ['<b>Contra la meta</b>',
+             'La meta del mes, lo vendido en el corte y su cumplimiento. <b>Se debería llevar</b> '
+             'es la meta repartida entre los días hábiles del mes, contando los del corte que ya '
+             'pasaron: un mes cerrado debería llevar la meta entera. <b>Diferencia</b> es lo '
+             'vendido menos lo que se debería llevar; en rojo, lo que falta. Debajo, cada punto '
+             'de venta con sus productos.'],
+            ['<b>Contra el año pasado</b>',
+             'Los mismos días del mismo mes, un año antes: cuánto se vendió en cada año, la '
+             'diferencia, la variación en % y cuántos productos vendieron menos y cuántos más. '
+             'Hay una gráfica día por día, las barras por marca y por producto (los diez que más '
+             'venden) y las tablas por punto de venta y producto y por marca.'],
+            ['<b>Contra el mes anterior</b>',
+             'Lo mismo, contra los mismos días del mes anterior. Si el corte llega al 30 o al 31 '
+             'y el mes anterior es más corto, se compara contra los días que tenga.'],
+        ],
+        [1.1, 3],
+    )
+    g.h2('«Variaciones»: mes contra mes')
+    g.p(
+        'Eliges un rango de meses (<b>Desde</b> y <b>Hasta</b>; al abrir, los últimos doce). La '
+        'gráfica muestra lo vendido cada mes, y las tablas —por punto de venta, por marca y por '
+        'producto— traen, por cada mes, lo vendido y su <b>Var</b>: cuánto cambió contra el mes '
+        'anterior. En verde lo que subió y en rojo lo que bajó. La raya quiere decir que el mes '
+        'anterior no tuvo ventas, así que no hay contra qué medir.'
+    )
+    g.consejo(
+        'Solo en la app',
+        'Estas dos hojas no salen en el enlace para compartir el tablero: quien las quiera ver '
+        'necesita entrar con su usuario.',
     )
 
 
@@ -625,6 +680,15 @@ def metas(g: Guia, c):
             f'En {c["canal"]} entra toda venta de un producto que exista, tenga meta o no. Pero '
             'sin meta no hay contra qué medir: carga las metas del mes para que el cumplimiento '
             'tenga sentido.',
+        )
+    if c['clave'] == 'tmk':
+        g.consejo(
+            'Las metas del histórico conservan sus pesos',
+            'Las metas de enero de 2025 a octubre de 2026 vienen del Power BI, donde se fijaron '
+            'en pesos, a veces con un precio distinto al de la venta. Por eso valen exactamente '
+            'esos pesos y el mes cuadra con lo que se midió entonces. Si a una de ellas le '
+            'cambias las unidades, el producto o la fecha, pasa a valer unidades × precio del '
+            'mes, como cualquier otra.',
         )
 
 
@@ -1062,6 +1126,8 @@ def guia_canal(c) -> bytes:
     ]
     if c['con_concurso']:
         secciones.append('«Concurso de tickets»')
+    if c.get('con_analisis'):
+        secciones.append('«Análisis de información» y «Variaciones»')
     secciones += ['Cómo se mantiene al día la información', 'Productos y precios',
                   'Puntos de venta', 'Metas', 'Ventas e inventario', 'Compartir el tablero',
                   'Rutina recomendada', 'Preguntas frecuentes']
@@ -1074,6 +1140,8 @@ def guia_canal(c) -> bytes:
     cumplimiento_diario(g, c)
     if c['con_concurso']:
         concurso(g, c)
+    if c.get('con_analisis'):
+        analisis_y_variaciones(g, c)
     como_se_actualiza(g, c)
     productos(g, c)
     puntos_de_venta(g, c)
