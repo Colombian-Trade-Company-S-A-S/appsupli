@@ -2148,9 +2148,10 @@ def importar_informe_de(request, canal: Canal = CLARO) -> Response:
     el mismo modo. Esos puntos no están en el catálogo de Claro, así que se
     toman del archivo y no de las ventas ya filtradas.
 
-    **Meta.** En Claro solo entran las ventas de un producto con meta ese mes
-    en ese punto (ver `VentasConMeta`). En Tmk entran todas las de un producto
-    que exista, tenga meta o no.
+    **Meta.** Entran todas las ventas de un producto que exista en un punto
+    del canal, tenga meta o no, como en los Power BI. Un canal con
+    `solo_con_meta` solo cargaría las que tienen meta ese mes en ese punto
+    (ver `VentasConMeta`); hoy ninguno lo tiene.
 
     **Productos nuevos.** Solo en Tmk: si el archivo vende productos que no
     existen, antes de tocar nada se pregunta cuáles crear (409
@@ -2309,8 +2310,9 @@ def _importar_ventas(lectura, anio, mes, modo, productos, puntos, canal: Canal) 
     """
     Aplica las ventas del archivo al mes elegido, según el modo.
 
-    En Claro solo entran las de productos con meta ese mes en ese punto, y las
-    del plan Belkin (ver `VentasConMeta`). En Tmk entran todas.
+    Entran todas las de un producto y un punto que existan. Un canal con
+    `solo_con_meta` solo cargaría las que tienen meta ese mes en ese punto, más
+    las del plan Belkin (ver `VentasConMeta`).
     """
     filtro = VentasConMeta({(anio, mes)}, canal) if canal.solo_con_meta else None
     del_mes = {

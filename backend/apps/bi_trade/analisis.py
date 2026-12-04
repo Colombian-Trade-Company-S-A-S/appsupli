@@ -1,6 +1,7 @@
 """
-Las hojas «Análisis de información» y «Variaciones» del informe Tmk, como las
-del Power BI de Tmk e Ecommerce.
+Las hojas «Análisis de información» y «Variaciones», como las de los Power BI
+de Claro y de Tmk e Ecommerce. Las tienen los cuatro canales: Claro,
+Homecenter, Falabella y Tmk.
 
 **Análisis de información** mira un corte del mes —del día X al día Y— de
 tres maneras:
@@ -15,23 +16,35 @@ tres maneras:
     contra los días que tenga.
 
 **Variaciones** pone mes contra mes: lo vendido cada mes y cuánto cambió
-contra el anterior, en total, por punto de venta, por marca y por producto.
+contra el anterior, en total, por regional, por punto de venta, por marca y
+por producto.
 
 Todo va en pesos —al precio Coltrade del día de cada venta, como el resto del
 tablero— y en unidades. Cada cálculo hace una consulta por lado (ventas y
 metas) más los catálogos, y arma los cortes en Python: da igual cuántos
-productos o meses haya.
+puntos, productos o meses haya.
 
-Es de Tmk: no aplica `solo_con_meta` (Claro) ni la meta por tienda (HC).
+Lo que cambia de un canal a otro lo dice el canal, igual que en el tablero:
+
+  · Si un canal solo contara la venta de un producto con meta (`solo_con_meta`),
+    cada mes se mediría con sus propias metas: el año pasado y el mes anterior
+    con las de entonces, no con las de este mes. Hoy ninguno lo hace; Claro
+    lo hacía y pasó a contar todo, como su Power BI.
+  · **Homecenter** tiene la meta de la tienda en pesos (`meta_por_punto`): no
+    es de ningún producto ni marca, así que esos filtros no la recortan y sus
+    productos solo traen lo vendido.
 """
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 
-from django.db.models import F, IntegerField, Max, Q, Sum, Value
-from django.db.models.functions import Coalesce, TruncMonth
+from django.db.models import Exists, F, IntegerField, Max, OuterRef, Q, Sum, Value
+from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear, TruncMonth
 from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
 
+from .api_permissions import HasBiTradeApp
 from .calendario import dias_habiles
 from .canales import Canal
 from .precios import anotaciones_meta, precio_de_venta
@@ -42,6 +55,9 @@ NOMBRES_MES = (
 )
 #: Hasta cuántos meses muestra Variaciones: tres años ya no caben en pantalla.
 MESES_MAXIMOS = 36
+#: Cómo se llama lo que no tiene dato, en los cortes por regional y por marca.
+SIN_REGIONAL = 'Sin regional'
+SIN_MARCA = 'Sin marca'
 
 
 # ── Lo común ───────────────────────────────────────────────────────────────
@@ -78,13 +94,24 @@ def _filtros(request) -> dict:
     parametros = request.query_params
     return {
         campo: (parametros.get(campo) or '').strip()
-        for campo in ('id_punto_venta', 'marca', 'id_producto')
+        for campo in ('regional', 'materiales', 'id_punto_venta', 'marca', 'id_producto')
     }
 
 
-def _filtrar(consulta, filtros: dict):
+def _filtrar(consulta, filtros: dict, de_tienda: bool = False):
+    """
+    Los filtros de la hoja sobre ventas o metas. `de_tienda` es la meta de
+    Homecenter: es de la tienda entera, así que la marca y el producto no la
+    recortan (igual que en el tablero).
+    """
+    if filtros['regional']:
+        consulta = consulta.filter(id_punto_venta__regional=filtros['regional'])
+    if filtros['materiales']:
+        consulta = consulta.filter(id_punto_venta__materiales=filtros['materiales'])
     if filtros['id_punto_venta']:
         consulta = consulta.filter(id_punto_venta=filtros['id_punto_venta'])
+    if de_tienda:
+        return consulta
     if filtros['marca']:
         consulta = consulta.filter(id_producto__marca=filtros['marca'])
     if filtros['id_producto']:
@@ -92,8 +119,24 @@ def _filtrar(consulta, filtros: dict):
     return consulta
 
 
-def _con_dinero(canal: Canal, ventas):
-    """Cada venta vale sus unidades por el precio Coltrade de su día."""
+def _ventas(canal: Canal, periodo: Q, filtros: dict):
+    """
+    Las ventas que cuentan, con su valor: unidades por el precio Coltrade de
+    su día. En Claro, solo las de un producto con meta en su mes en su punto:
+    cada mes con sus metas, sirva el rango para uno o para muchos meses.
+    """
+    ventas = _filtrar(canal.venta.objects.filter(periodo), filtros)
+    if canal.solo_con_meta:
+        ventas = ventas.filter(
+            Exists(
+                canal.meta.objects.filter(
+                    id_producto=OuterRef('id_producto'),
+                    id_punto_venta=OuterRef('id_punto_venta'),
+                    fecha_meta__year=ExtractYear(OuterRef('fecha_venta')),
+                    fecha_meta__month=ExtractMonth(OuterRef('fecha_venta')),
+                )
+            )
+        )
     return ventas.annotate(dinero_linea=F('cantidad_vendida') * precio_de_venta(canal))
 
 
@@ -105,8 +148,17 @@ def _sumas():
 
 
 def _catalogos(canal: Canal, ids_producto: set) -> tuple[dict, dict]:
-    """Nombre de cada punto, y nombre y marca de cada producto que aparece."""
-    puntos = dict(canal.punto.objects.values_list('pk', 'nombre_pdv'))
+    """
+    Nombre y regional de cada punto, y nombre y marca de cada producto que
+    aparece. Los puntos son pocos (cientos a lo sumo) y se leen todos: también
+    llenan el filtro.
+    """
+    puntos = {
+        pk: (nombre, regional)
+        for pk, nombre, regional in canal.punto.objects.values_list(
+            'pk', 'nombre_pdv', 'regional'
+        )
+    }
     productos = {
         pk: (nombre, marca)
         for pk, nombre, marca in canal.producto.objects.filter(pk__in=ids_producto).values_list(
@@ -114,6 +166,97 @@ def _catalogos(canal: Canal, ids_producto: set) -> tuple[dict, dict]:
         )
     }
     return puntos, productos
+
+
+def _puntos_del_filtro(puntos: dict) -> list[dict]:
+    return [
+        {'id_punto_venta': pk, 'nombre_pdv': nombre, 'regional': regional}
+        for pk, (nombre, regional) in sorted(puntos.items(), key=lambda p: p[1][0])
+    ]
+
+
+class _Nombres:
+    """Cómo se llama cada punto, regional, producto y marca en los cortes."""
+
+    def __init__(self, puntos: dict, productos: dict):
+        self.puntos = puntos
+        self.productos = productos
+
+    def punto(self, pk) -> str:
+        return self.puntos.get(pk, (pk, None))[0]
+
+    def regional(self, pk) -> str:
+        """La regional para agrupar: la que no tiene dato va junta, en «Sin regional»."""
+        return self.regional_del_punto(pk) or SIN_REGIONAL
+
+    def regional_del_punto(self, pk) -> str | None:
+        """La regional que acompaña el nombre del punto; sin dato, nada."""
+        return self.puntos.get(pk, (None, None))[1]
+
+    def producto(self, pk) -> tuple[str, str | None]:
+        return self.productos.get(pk, (pk, None))
+
+    def marca(self, pk) -> str:
+        return self.producto(pk)[1] or SIN_MARCA
+
+
+def _sumar(destino: dict, origen: dict) -> None:
+    for campo, valor in origen.items():
+        destino[campo] += valor
+
+
+def _cortes(celdas: dict, nombres: _Nombres, vacia, medir, ordenar) -> dict:
+    """
+    Las celdas (punto, producto) sumadas por regional, por punto de venta (con
+    sus productos adentro), por marca y por producto. Una celda con producto
+    `None` es la meta de una tienda de Homecenter: suma en su punto y su
+    regional, pero no es de ninguna marca ni producto.
+    """
+    por_regional: dict = defaultdict(vacia)
+    por_punto: dict = defaultdict(vacia)
+    hijos: dict = defaultdict(list)
+    por_marca: dict = defaultdict(vacia)
+    por_producto: dict = defaultdict(vacia)
+    total = vacia()
+    for (punto, producto), celda in celdas.items():
+        _sumar(total, celda)
+        _sumar(por_regional[nombres.regional(punto)], celda)
+        _sumar(por_punto[punto], celda)
+        if producto is None:
+            continue
+        nombre, marca = nombres.producto(producto)
+        hijos[punto].append({'key': producto, 'label': nombre, 'marca': marca, **medir(celda)})
+        _sumar(por_marca[nombres.marca(producto)], celda)
+        _sumar(por_producto[producto], celda)
+
+    return {
+        'totales': medir(total),
+        'por_regional': ordenar(
+            [{'key': clave, 'label': clave, **medir(s)} for clave, s in por_regional.items()]
+        ),
+        'por_punto_venta': ordenar(
+            [
+                {
+                    'key': punto,
+                    'label': nombres.punto(punto),
+                    'regional': nombres.regional_del_punto(punto),
+                    **medir(s),
+                    'productos': ordenar(hijos[punto]),
+                }
+                for punto, s in por_punto.items()
+            ]
+        ),
+        'por_marca': ordenar(
+            [{'key': clave, 'label': clave, **medir(s)} for clave, s in por_marca.items()]
+        ),
+        'por_producto': ordenar(
+            [
+                {'key': pk, 'label': nombres.producto(pk)[0], 'marca': nombres.producto(pk)[1],
+                 **medir(s)}
+                for pk, s in por_producto.items()
+            ]
+        ),
+    }
 
 
 # ── Análisis de información ────────────────────────────────────────────────
@@ -165,50 +308,26 @@ def _vacia_meta() -> dict:
     return {'meta_dinero': 0, 'meta_cantidad': 0, 'ventas_dinero': 0, 'ventas_cantidad': 0}
 
 
-def _medir_meta(suma: dict, fraccion: float) -> dict:
-    deberia_dinero = round(suma['meta_dinero'] * fraccion)
-    deberia_cantidad = round(suma['meta_cantidad'] * fraccion)
-    return {
-        **suma,
-        'cumplimiento': _porcentaje(suma['ventas_dinero'], suma['meta_dinero']),
-        'cumplimiento_cantidad': _porcentaje(suma['ventas_cantidad'], suma['meta_cantidad']),
-        'deberia_dinero': deberia_dinero,
-        'deberia_cantidad': deberia_cantidad,
-        'diferencia_dinero': suma['ventas_dinero'] - deberia_dinero,
-        'diferencia_cantidad': suma['ventas_cantidad'] - deberia_cantidad,
-    }
+def _medidor_meta(fraccion: float):
+    def medir(suma: dict) -> dict:
+        deberia_dinero = round(suma['meta_dinero'] * fraccion)
+        deberia_cantidad = round(suma['meta_cantidad'] * fraccion)
+        return {
+            **suma,
+            'cumplimiento': _porcentaje(suma['ventas_dinero'], suma['meta_dinero']),
+            'cumplimiento_cantidad': _porcentaje(suma['ventas_cantidad'], suma['meta_cantidad']),
+            'deberia_dinero': deberia_dinero,
+            'deberia_cantidad': deberia_cantidad,
+            'diferencia_dinero': suma['ventas_dinero'] - deberia_dinero,
+            'diferencia_cantidad': suma['ventas_cantidad'] - deberia_cantidad,
+        }
+
+    return medir
 
 
-def _sumar(destino: dict, origen: dict) -> None:
-    for campo, valor in origen.items():
-        destino[campo] += valor
-
-
-def _contra_la_meta(celdas: dict, puntos: dict, productos: dict, fraccion: float) -> dict:
-    """La meta, lo vendido y lo que se debería llevar, por punto y producto."""
-    por_punto: dict = defaultdict(dict)
-    for (punto, producto), celda in celdas.items():
-        por_punto[punto][producto] = celda
-
-    total = _vacia_meta()
-    filas = []
-    for punto, del_punto in por_punto.items():
-        suma = _vacia_meta()
-        hijos = []
-        for producto, celda in del_punto.items():
-            _sumar(suma, celda)
-            nombre, marca = productos.get(producto, (producto, None))
-            hijos.append(
-                {'key': producto, 'label': nombre, 'marca': marca, **_medir_meta(celda, fraccion)}
-            )
-        hijos.sort(key=lambda h: (-h['ventas_dinero'], -h['meta_dinero'], h['label']))
-        _sumar(total, suma)
-        filas.append(
-            {'key': punto, 'label': puntos.get(punto, punto), **_medir_meta(suma, fraccion),
-             'productos': hijos}
-        )
-    filas.sort(key=lambda f: f['label'])
-    return {'totales': _medir_meta(total, fraccion), 'por_punto_venta': filas}
+def _ordenar_meta(filas: list[dict]) -> list[dict]:
+    filas.sort(key=lambda f: (-f['ventas_dinero'], -f['meta_dinero'], f['label']))
+    return filas
 
 
 def _vacia_comparacion() -> dict:
@@ -225,7 +344,7 @@ def _medir_comparacion(suma: dict) -> dict:
     }
 
 
-def _ordenar(filas: list[dict]) -> list[dict]:
+def _ordenar_comparacion(filas: list[dict]) -> list[dict]:
     filas.sort(key=lambda f: (-max(f['actual_dinero'], f['anterior_dinero']), f['label']))
     return filas
 
@@ -234,10 +353,9 @@ def _comparar(
     filas_venta: list[dict],
     actual: tuple[date, date],
     anterior: tuple[date, date] | None,
-    puntos: dict,
-    productos: dict,
+    nombres: _Nombres,
 ) -> dict:
-    """Lo del corte contra lo del otro periodo: total, día a día, por punto, marca y producto."""
+    """Lo del corte contra lo del otro periodo: total, día a día y por cada corte."""
     celdas: dict = defaultdict(_vacia_comparacion)
     # Por número de día: el 5 de este mes contra el 5 del otro periodo.
     por_dia: dict = defaultdict(_vacia_comparacion)
@@ -253,55 +371,23 @@ def _comparar(
             destino[f'{lado}_dinero'] += fila['dinero']
             destino[f'{lado}_cantidad'] += fila['cantidad']
 
-    total = _vacia_comparacion()
-    por_punto: dict = defaultdict(_vacia_comparacion)
-    hijos_punto: dict = defaultdict(list)
-    por_marca: dict = defaultdict(_vacia_comparacion)
-    por_producto: dict = defaultdict(_vacia_comparacion)
-    for (punto, producto), celda in celdas.items():
-        nombre, marca = productos.get(producto, (producto, None))
-        _sumar(total, celda)
-        _sumar(por_punto[punto], celda)
-        _sumar(por_marca[marca or 'Sin marca'], celda)
-        _sumar(por_producto[producto], celda)
-        hijos_punto[punto].append(
-            {'key': producto, 'label': nombre, 'marca': marca, **_medir_comparacion(celda)}
-        )
-
-    filas_producto = [
-        {'key': producto, 'label': productos.get(producto, (producto,))[0],
-         'marca': productos.get(producto, (None, None))[1], **_medir_comparacion(suma)}
-        for producto, suma in por_producto.items()
-    ]
-    dias = [{'dia': dia, **por_dia[dia]} for dia in range(actual[0].day, actual[1].day + 1)]
-
+    cortes = _cortes(celdas, nombres, _vacia_comparacion, _medir_comparacion, _ordenar_comparacion)
+    productos = cortes['por_producto']
     periodo = None
     if anterior:
         periodo = {'desde': anterior[0].isoformat(), 'hasta': anterior[1].isoformat()}
     return {
         'periodo': periodo,
+        **cortes,
         'totales': {
-            **_medir_comparacion(total),
+            **cortes['totales'],
             # Como el Power BI: cuántos productos vendieron menos y cuántos más.
-            'productos_abajo': sum(1 for f in filas_producto if f['diferencia_dinero'] < 0),
-            'productos_arriba': sum(1 for f in filas_producto if f['diferencia_dinero'] > 0),
+            'productos_abajo': sum(1 for f in productos if f['diferencia_dinero'] < 0),
+            'productos_arriba': sum(1 for f in productos if f['diferencia_dinero'] > 0),
         },
-        'por_dia': dias,
-        'por_punto_venta': sorted(
-            (
-                {'key': punto, 'label': puntos.get(punto, punto), **_medir_comparacion(suma),
-                 'productos': _ordenar(hijos_punto[punto])}
-                for punto, suma in por_punto.items()
-            ),
-            key=lambda f: f['label'],
-        ),
-        'por_marca': _ordenar(
-            [
-                {'key': marca, 'label': marca, **_medir_comparacion(suma)}
-                for marca, suma in por_marca.items()
-            ]
-        ),
-        'por_producto': _ordenar(filas_producto),
+        'por_dia': [
+            {'dia': dia, **por_dia[dia]} for dia in range(actual[0].day, actual[1].day + 1)
+        ],
     }
 
 
@@ -319,22 +405,33 @@ def calcular_analisis(request, canal: Canal) -> dict:
         if rango:
             periodos |= Q(fecha_venta__range=rango)
     filas_venta = list(
-        _con_dinero(canal, _filtrar(canal.venta.objects.filter(periodos), filtros))
+        _ventas(canal, periodos, filtros)
         .values('fecha_venta', 'id_punto_venta', 'id_producto')
         .annotate(**_sumas())
     )
+    # La meta de una tienda (Homecenter) no es de ningún producto.
+    campos_meta = (
+        ('id_punto_venta',) if canal.meta_por_punto else ('id_punto_venta', 'id_producto')
+    )
     filas_meta = list(
-        _filtrar(canal.meta.objects.filter(fecha_meta__year=anio, fecha_meta__month=mes), filtros)
+        _filtrar(
+            canal.meta.objects.filter(fecha_meta__year=anio, fecha_meta__month=mes),
+            filtros,
+            de_tienda=canal.meta_por_punto,
+        )
         .annotate(**anotaciones_meta(canal, con_puntos=False))
-        .values('id_punto_venta', 'id_producto')
+        .values(*campos_meta)
         .annotate(
             dinero=Coalesce(Sum('dinero_meta', output_field=IntegerField()), Value(0)),
             unidades=Coalesce(Sum('unidades_meta'), Value(0)),
         )
     )
     puntos, productos = _catalogos(
-        canal, {f['id_producto'] for f in filas_venta} | {f['id_producto'] for f in filas_meta}
+        canal,
+        ({f['id_producto'] for f in filas_venta} | {f.get('id_producto') for f in filas_meta})
+        - {None},
     )
+    nombres = _Nombres(puntos, productos)
 
     # Lo que se debería llevar: la meta por los hábiles del corte que ya pasaron.
     hoy = timezone.localdate()
@@ -348,7 +445,7 @@ def calcular_analisis(request, canal: Canal) -> dict:
 
     celdas: dict = defaultdict(_vacia_meta)
     for fila in filas_meta:
-        celda = celdas[(fila['id_punto_venta'], fila['id_producto'])]
+        celda = celdas[(fila['id_punto_venta'], fila.get('id_producto'))]
         celda['meta_dinero'] += fila['dinero']
         celda['meta_cantidad'] += fila['unidades']
     for fila in filas_venta:
@@ -372,13 +469,14 @@ def calcular_analisis(request, canal: Canal) -> dict:
             'habiles_corridos': len(corridos),
         },
         'filtros': filtros,
-        'puntos_venta': [
-            {'id_punto_venta': pk, 'nombre_pdv': nombre}
-            for pk, nombre in sorted(puntos.items(), key=lambda p: p[1])
-        ],
-        'contra_meta': _contra_la_meta(celdas, puntos, productos, fraccion),
-        'contra_anio_pasado': _comparar(filas_venta, actual, anio_pasado, puntos, productos),
-        'contra_mes_anterior': _comparar(filas_venta, actual, mes_anterior, puntos, productos),
+        # Homecenter: la meta es de la tienda, en pesos; sus productos solo traen lo vendido.
+        'meta_por_punto': canal.meta_por_punto,
+        'puntos_venta': _puntos_del_filtro(puntos),
+        'contra_meta': _cortes(
+            celdas, nombres, _vacia_meta, _medidor_meta(fraccion), _ordenar_meta
+        ),
+        'contra_anio_pasado': _comparar(filas_venta, actual, anio_pasado, nombres),
+        'contra_mes_anterior': _comparar(filas_venta, actual, mes_anterior, nombres),
     }
 
 
@@ -428,26 +526,29 @@ def calcular_variaciones(request, canal: Canal) -> dict:
     previo = _correr(*meses[0], -1)
     fin = date(*meses[-1], monthrange(*meses[-1])[1])
 
-    del_rango = canal.venta.objects.filter(fecha_venta__range=(date(*previo, 1), fin))
     filas = list(
-        _con_dinero(canal, _filtrar(del_rango, filtros))
+        _ventas(canal, Q(fecha_venta__range=(date(*previo, 1), fin)), filtros)
         .annotate(mes=TruncMonth('fecha_venta'))
         .values('mes', 'id_punto_venta', 'id_producto')
         .annotate(**_sumas())
     )
     puntos, productos = _catalogos(canal, {f['id_producto'] for f in filas})
+    nombres = _Nombres(puntos, productos)
 
     total: dict = defaultdict(lambda: [0, 0])
-    cortes: dict = {nombre: defaultdict(lambda: defaultdict(lambda: [0, 0])) for nombre in
-                    ('punto', 'marca', 'producto')}
+    cortes: dict = {
+        nombre: defaultdict(lambda: defaultdict(lambda: [0, 0]))
+        for nombre in ('regional', 'punto', 'marca', 'producto')
+    }
     for fila in filas:
         clave_mes = (fila['mes'].year, fila['mes'].month)
-        nombre, marca = productos.get(fila['id_producto'], (fila['id_producto'], None))
+        punto, producto = fila['id_punto_venta'], fila['id_producto']
         for suma in (
             total[clave_mes],
-            cortes['punto'][fila['id_punto_venta']][clave_mes],
-            cortes['marca'][marca or 'Sin marca'][clave_mes],
-            cortes['producto'][fila['id_producto']][clave_mes],
+            cortes['regional'][nombres.regional(punto)][clave_mes],
+            cortes['punto'][punto][clave_mes],
+            cortes['marca'][nombres.marca(producto)][clave_mes],
+            cortes['producto'][producto][clave_mes],
         ):
             suma[0] += fila['dinero']
             suma[1] += fila['cantidad']
@@ -490,20 +591,50 @@ def calcular_variaciones(request, canal: Canal) -> dict:
             'dinero': sum(c['dinero'] for c in serie),
             'cantidad': sum(c['cantidad'] for c in serie),
         },
-        'puntos_venta': [
-            {'id_punto_venta': pk, 'nombre_pdv': nombre}
-            for pk, nombre in sorted(puntos.items(), key=lambda p: p[1])
-        ],
+        'puntos_venta': _puntos_del_filtro(puntos),
+        'por_regional': filas_de('regional', lambda clave: {'key': clave, 'label': clave}),
         'por_punto_venta': filas_de(
-            'punto', lambda clave: {'key': clave, 'label': puntos.get(clave, clave)}
+            'punto',
+            lambda clave: {
+                'key': clave,
+                'label': nombres.punto(clave),
+                'regional': nombres.regional_del_punto(clave),
+            },
         ),
         'por_marca': filas_de('marca', lambda clave: {'key': clave, 'label': clave}),
         'por_producto': filas_de(
             'producto',
             lambda clave: {
                 'key': clave,
-                'label': productos.get(clave, (clave, None))[0],
-                'marca': productos.get(clave, (clave, None))[1],
+                'label': nombres.producto(clave)[0],
+                'marca': nombres.producto(clave)[1],
             },
         ),
     }
+
+
+# ── Las vistas, una por canal ──────────────────────────────────────────────
+
+
+def vista_analisis(canal: Canal):
+    """La hoja «Análisis de información» de un canal."""
+
+    @api_view(['GET'])
+    @permission_classes([HasBiTradeApp])
+    def analisis(request):
+        return Response(calcular_analisis(request, canal))
+
+    analisis.__name__ = f'analisis_{canal.codigo}'
+    return analisis
+
+
+def vista_variaciones(canal: Canal):
+    """La hoja «Variaciones» de un canal."""
+
+    @api_view(['GET'])
+    @permission_classes([HasBiTradeApp])
+    def variaciones(request):
+        return Response(calcular_variaciones(request, canal))
+
+    variaciones.__name__ = f'variaciones_{canal.codigo}'
+    return variaciones

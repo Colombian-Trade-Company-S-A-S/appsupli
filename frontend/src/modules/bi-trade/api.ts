@@ -783,13 +783,22 @@ export interface FiltrosDia {
   id_punto_venta?: string;
 }
 
-// ── Análisis de información y Variaciones (Tmk) ────────────────────────────
+// ── Análisis de información y Variaciones (los cuatro canales) ─────────────
 
-/** Los cortes de las dos hojas que vienen del Power BI de Tmk e Ecommerce. */
+/** Los cortes de las dos hojas que vienen de los Power BI. */
 export interface CortesAnalisis {
+  regional?: string;
+  materiales?: string;
   id_punto_venta?: string;
   marca?: string;
   id_producto?: string;
+}
+
+/** Un punto de venta para el filtro, con su regional para acotarlo. */
+export interface PuntoDelAnalisis {
+  idPuntoVenta: string;
+  nombrePdv: string;
+  regional: string | null;
 }
 
 /** Un mes y un tramo de sus días: del `dia_desde` al `dia_hasta`. */
@@ -820,6 +829,16 @@ export interface FilaMeta extends MedidaMeta {
   key: string;
   label: string;
   marca?: string | null;
+  /** La regional del punto, en el corte por punto de venta. */
+  regional?: string | null;
+}
+
+/** Cada corte de una vista: por regional, por punto (con sus productos), por marca y por producto. */
+export interface CortesDe<F> {
+  porRegional: F[];
+  porPuntoVenta: (F & { productos: F[] })[];
+  porMarca: F[];
+  porProducto: F[];
 }
 
 /** Un periodo contra otro: el año pasado o el mes anterior. Variación en %, o null sin nada antes. */
@@ -838,9 +857,10 @@ export interface FilaComparacion extends MedidaComparacion {
   key: string;
   label: string;
   marca?: string | null;
+  regional?: string | null;
 }
 
-export interface Comparacion {
+export interface Comparacion extends CortesDe<FilaComparacion> {
   /** Los días con que se compara; null si el otro mes no tiene esos días. */
   periodo: { desde: string; hasta: string } | null;
   totales: MedidaComparacion & { productosAbajo: number; productosArriba: number };
@@ -848,9 +868,6 @@ export interface Comparacion {
     MedidaComparacion,
     'actualDinero' | 'actualCantidad' | 'anteriorDinero' | 'anteriorCantidad'
   >)[];
-  porPuntoVenta: (FilaComparacion & { productos: FilaComparacion[] })[];
-  porMarca: FilaComparacion[];
-  porProducto: FilaComparacion[];
 }
 
 export interface AnalisisInformacion {
@@ -867,11 +884,10 @@ export interface AnalisisInformacion {
     habilesDelMes: number;
     habilesCorridos: number;
   };
-  puntosVenta: { idPuntoVenta: string; nombrePdv: string }[];
-  contraMeta: {
-    totales: MedidaMeta;
-    porPuntoVenta: (FilaMeta & { productos: FilaMeta[] })[];
-  };
+  /** Homecenter: la meta es de la tienda, en pesos; sus productos solo traen lo vendido. */
+  metaPorPunto: boolean;
+  puntosVenta: PuntoDelAnalisis[];
+  contraMeta: CortesDe<FilaMeta> & { totales: MedidaMeta };
   contraAnioPasado: Comparacion;
   contraMesAnterior: Comparacion;
 }
@@ -894,6 +910,7 @@ export interface FilaVariacion {
   key: string;
   label: string;
   marca?: string | null;
+  regional?: string | null;
   totalDinero: number;
   totalCantidad: number;
   /** Un elemento por mes, en el orden de `meses`. */
@@ -905,7 +922,8 @@ export interface Variaciones {
   meses: { valor: string; anio: number; mes: number; nombre: string }[];
   serie: CeldaVariacion[];
   totales: { dinero: number; cantidad: number };
-  puntosVenta: { idPuntoVenta: string; nombrePdv: string }[];
+  puntosVenta: PuntoDelAnalisis[];
+  porRegional: FilaVariacion[];
   porPuntoVenta: FilaVariacion[];
   porMarca: FilaVariacion[];
   porProducto: FilaVariacion[];
@@ -1202,7 +1220,27 @@ const importarInformeEn =
     }
   };
 
+/**
+ * Las hojas «Análisis de información» y «Variaciones» de un canal: `tramo`
+ * vacío es Claro (`/analisis`); los demás, `/hc/analisis` y así.
+ */
+const hojasDeAnalisis = (tramo: string) => ({
+  /** El corte del mes contra la meta, el año pasado y el mes anterior. */
+  analisis: (filtros: FiltrosAnalisis) =>
+    api.get<AnalisisInformacion>(
+      `${RUTA}${tramo}/analisis`,
+      filtros as unknown as Record<string, unknown>,
+    ),
+  /** Lo vendido cada mes contra el mes anterior. */
+  variaciones: (filtros: FiltrosVariaciones) =>
+    api.get<Variaciones>(
+      `${RUTA}${tramo}/variaciones`,
+      filtros as unknown as Record<string, unknown>,
+    ),
+});
+
 export const biTradeApi = {
+  ...hojasDeAnalisis(''),
   detalleRegional: (regional: string, mes: { anio: number; mes: number }) =>
     api.get<DetalleRegional>(`${RUTA}/regional-detalle`, { regional, ...mes }),
   detallePunto: (idPunto: string, mes: { anio: number; mes: number }) =>
@@ -1345,6 +1383,7 @@ export const esCanalFormulario = (canal: CanalEnlace | undefined): canal is Cana
  * eso es de Claro.
  */
 const apiDeCanal = (tramo: Exclude<Canal, 'claro'>) => ({
+  ...hojasDeAnalisis(`/${tramo}`),
   detalleCanal: (filtros: FiltrosAvance) =>
     api.get<DetalleCanal>(
       `${RUTA}/${tramo}/detalle`,
@@ -1548,15 +1587,6 @@ export const biTradeApiTmk = {
    * archivo vende productos que no existen pregunta cuáles crear.
    */
   importarInforme: importarInformeEn('/tmk/importar-informe'),
-  /** «Análisis de información»: el corte contra la meta, el año pasado y el mes anterior. */
-  analisis: (filtros: FiltrosAnalisis) =>
-    api.get<AnalisisInformacion>(
-      `${RUTA}/tmk/analisis`,
-      filtros as unknown as Record<string, unknown>,
-    ),
-  /** «Variaciones»: lo vendido cada mes contra el mes anterior. */
-  variaciones: (filtros: FiltrosVariaciones) =>
-    api.get<Variaciones>(`${RUTA}/tmk/variaciones`, filtros as unknown as Record<string, unknown>),
 };
 
 // ── Plan Partners ──────────────────────────────────────────────────────────

@@ -59,7 +59,9 @@ class Canal:
     #: unidades: sus productos no tienen puntaje y nada suyo habla de puntos.
     con_puntos: bool = True
     #: Si solo cuenta lo que tiene meta: al importar ventas y en el tablero, solo
-    #: entra un producto con meta ese mes en ese punto de venta. Solo Claro.
+    #: entra un producto con meta ese mes en ese punto de venta. Hoy ningún
+    #: canal: Claro lo tuvo hasta diciembre de 2026 y pasó a contar todas las
+    #: ventas de sus puntos, como su Power BI.
     solo_con_meta: bool = False
     #: Si el informe del ERP ofrece crear los productos que vende y no existen
     #: en el canal (ver `productos_informe`). Solo Tmk: en Claro el informe no
@@ -84,7 +86,10 @@ CLARO = Canal(
     meta=MetaComercial,
     precio=PrecioProducto,
     opciones=OPCIONES,
-    solo_con_meta=True,
+    # Cuenta toda venta de sus puntos de venta, tenga meta o no, como el Power
+    # BI de Claro: el cumplimiento se mide contra la meta, pero lo vendido es
+    # todo lo vendido. Los puntos «Fuera de Coltrade» no están en el catálogo,
+    # así que no entran.
 )
 
 HC = Canal(

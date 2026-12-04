@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
-import { XIcon } from 'lucide-react';
 import {
   Button,
   Card,
@@ -29,21 +28,26 @@ import {
 import { Encabezado } from '@/shared/components/layout';
 import { cn } from '@/shared/lib/utils';
 import type { CeldaVariacion, CortesAnalisis, FilaVariacion, Variaciones } from '../api';
-import { useOpciones, useProductos, useVariaciones } from '../hooks';
-import { CampoSelect } from '../components/CampoSelect';
+import { useVariaciones } from '../hooks';
+import { useFuente } from '../fuente';
+import { FiltrosDeCorte, usaRegional } from '../components/FiltrosDeCorte';
 import { HojasBi } from '../components/HojasBi';
 import { aValorMes, desdeValorMes, mesActual, type Mes } from '../components/SelectorMes';
 import { ACCION_TARJETA } from '../components/estilos';
 import {
   CORTES,
+  FILAS_VISIBLES,
   FranjaCifras,
   LineaSerie,
   MEDIDAS_ANALISIS,
+  NombreFila,
   Recuadro,
   Variacion,
+  cortesDe,
   formatear,
   formatearCorto,
   formatearEje,
+  pieDelCorte,
   type Corte,
   type MedidaAnalisis,
 } from '../components/Comparaciones';
@@ -80,21 +84,22 @@ const rangoDe = (clave: string): { desde: string; hasta: string } => {
 };
 
 /**
- * «Variaciones», la hoja del Power BI de Tmk e Ecommerce.
+ * «Variaciones», la hoja de los Power BI de Claro y de Tmk e Ecommerce, en los
+ * cuatro canales.
  *
  * Lo vendido mes a mes y cuánto cambió contra el mes anterior: arriba las
  * cifras del rango, después la gráfica por mes y abajo la matriz, abierta por
- * punto de venta, marca o producto. El primer mes del rango también tiene
- * variación: se compara contra el mes de antes, aunque no se muestre.
+ * regional (menos en Tmk), punto de venta, marca o producto. El primer mes del
+ * rango también tiene variación: se compara contra el mes de antes, aunque no
+ * se muestre.
  */
 export default function VariacionesPage() {
   const [rango, setRango] = useState<{ desde: string; hasta: string }>(() => rangoDe('12'));
   const [cortes, setCortes] = useState<CortesAnalisis>({});
   const [medida, setMedida] = useState<MedidaAnalisis>('dinero');
 
+  const fuente = useFuente();
   const { data, isLoading, isFetching } = useVariaciones({ ...rango, ...cortes });
-  const { data: opciones } = useOpciones();
-  const { data: productos = [] } = useProductos();
 
   const rangoElegido =
     RANGOS.find((r) => {
@@ -179,51 +184,17 @@ export default function VariacionesPage() {
               </ToggleGroup>
             </div>
           </div>
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t pt-4">
-            <CampoSelect
-              id="variaciones-pdv"
-              label="Punto de venta"
-              placeholder="Todos"
-              className="w-40"
-              value={cortes.id_punto_venta ?? ''}
-              onChange={(v) => setCortes({ ...cortes, id_punto_venta: v })}
-              opciones={(data?.puntosVenta ?? []).map((p) => ({
-                value: p.idPuntoVenta,
-                label: p.nombrePdv,
-              }))}
-            />
-            <CampoSelect
-              id="variaciones-marca"
-              label="Marca"
-              placeholder="Todas"
-              className="w-40"
-              value={cortes.marca ?? ''}
-              onChange={(v) => setCortes({ ...cortes, marca: v, id_producto: '' })}
-              opciones={(opciones?.marcas ?? []).map((m) => ({ value: m, label: m }))}
-            />
-            <CampoSelect
-              id="variaciones-producto"
-              label="Producto"
-              placeholder="Todos"
-              className="min-w-48 flex-1"
-              value={cortes.id_producto ?? ''}
-              onChange={(v) => setCortes({ ...cortes, id_producto: v })}
-              opciones={productos
-                .filter((p) => !cortes.marca || p.marca === cortes.marca)
-                .map((p) => ({ value: p.idProducto, label: p.nombreProducto }))}
-            />
-            <Button
-              variant="ghost"
-              disabled={!hayCortes}
-              onClick={() => {
-                setCortes({});
-                setRango(rangoDe('12'));
-              }}
-            >
-              <XIcon data-icon="inline-start" />
-              Limpiar
-            </Button>
-          </div>
+          <FiltrosDeCorte
+            prefijo="variaciones"
+            valor={cortes}
+            onChange={setCortes}
+            puntos={data?.puntosVenta ?? []}
+            puedeLimpiar={hayCortes}
+            onLimpiar={() => {
+              setCortes({});
+              setRango(rangoDe('12'));
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -277,7 +248,13 @@ export default function VariacionesPage() {
           </CardContent>
         </Card>
 
-        <MatrizVariaciones datos={data} medida={medida} cargando={isLoading} enCurso={enCurso} />
+        <MatrizVariaciones
+          datos={data}
+          medida={medida}
+          cargando={isLoading}
+          enCurso={enCurso}
+          cortes={cortesDe(usaRegional(fuente.canal))}
+        />
       </div>
     </div>
   );
@@ -473,19 +450,27 @@ function MatrizVariaciones({
   medida,
   cargando,
   enCurso,
+  cortes,
 }: {
   datos?: Variaciones;
   medida: MedidaAnalisis;
   cargando: boolean;
   enCurso: string;
+  /** Los cortes que ofrece el canal (ver `cortesDe`). */
+  cortes: Corte[];
 }) {
   const [corte, setCorte] = useState<Corte>('punto');
-  const filas: FilaVariacion[] =
-    corte === 'punto'
-      ? (datos?.porPuntoVenta ?? [])
-      : corte === 'marca'
-        ? (datos?.porMarca ?? [])
-        : (datos?.porProducto ?? []);
+  const [todos, setTodos] = useState(false);
+  const filas: FilaVariacion[] = !datos
+    ? []
+    : corte === 'regional'
+      ? datos.porRegional
+      : corte === 'punto'
+        ? datos.porPuntoVenta
+        : corte === 'marca'
+          ? datos.porMarca
+          : datos.porProducto;
+  const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
   const anios = Object.entries(
     (datos?.meses ?? []).reduce<Record<number, number>>((cuenta, mes) => {
       cuenta[mes.anio] = (cuenta[mes.anio] ?? 0) + 1;
@@ -511,11 +496,14 @@ function MatrizVariaciones({
         <div className={ACCION_TARJETA}>
           <ToggleGroup
             value={[corte]}
-            onValueChange={(v) => setCorte((v[0] as Corte) ?? 'punto')}
+            onValueChange={(v) => {
+              setCorte((v[0] as Corte) ?? 'punto');
+              setTodos(false);
+            }}
             variant="outline"
             size="sm"
           >
-            {CORTES.map((opcion) => (
+            {CORTES.filter((opcion) => cortes.includes(opcion.value)).map((opcion) => (
               <ToggleGroupItem key={opcion.value} value={opcion.value}>
                 {opcion.label}
               </ToggleGroupItem>
@@ -560,14 +548,14 @@ function MatrizVariaciones({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filas.map((fila) => (
+              {visibles.map((fila) => (
                 <TableRow key={fila.key}>
                   <TableCell className={cn(fija, 'max-w-48')}>
-                    <span className="block truncate font-medium" title={fila.label}>
-                      {fila.label}
-                    </span>
-                    {fila.marca && (
-                      <span className="block text-xs text-muted-foreground">{fila.marca}</span>
+                    <NombreFila label={fila.label} negrita />
+                    {(corte === 'producto' ? fila.marca : corte === 'punto' && fila.regional) && (
+                      <span className="block text-xs text-muted-foreground">
+                        {corte === 'producto' ? fila.marca : fila.regional}
+                      </span>
                     )}
                   </TableCell>
                   {fila.meses.map((celda, i) => (
@@ -615,6 +603,16 @@ function MatrizVariaciones({
               </TableRow>
             </TableFooter>
           </Table>
+        )}
+        {!cargando && !!filas.length && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{pieDelCorte(corte, filas.length, false)}</span>
+            {filas.length > FILAS_VISIBLES && (
+              <Button variant="ghost" size="sm" onClick={() => setTodos(!todos)}>
+                {todos ? 'Ver menos' : `Ver los ${filas.length}`}
+              </Button>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

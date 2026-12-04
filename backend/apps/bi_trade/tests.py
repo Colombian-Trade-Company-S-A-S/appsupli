@@ -2509,8 +2509,8 @@ def test_un_mes_sin_metas_no_divide_por_cero(app_bi_trade, catalogo):
 
     assert datos['metaDinero'] == 0
     assert datos['cumplimientoDinero'] == 0.0
-    # En Claro, una venta sin meta ese mes en ese punto no cuenta en el tablero.
-    assert datos['realDinero'] == 0
+    # La venta sin meta cuenta igual (como en el Power BI); solo no hay contra qué medirla.
+    assert datos['realDinero'] == 8_000_000
 
 
 def test_una_fecha_ilegible_cae_en_hoy(app_bi_trade, marzo_para_el_dia):
@@ -5997,14 +5997,11 @@ def _producto_del_plan_belkin(codigo):
     )
 
 
-def test_el_informe_de_claro_solo_carga_ventas_con_meta_en_ese_punto(editor, catalogo):
-    norte, sur, caro, _barato = catalogo
+def test_el_informe_de_claro_carga_todas_las_ventas_de_sus_puntos(editor, catalogo):
+    """Como el Power BI: entra la venta de un producto y un punto que existan, con meta o sin."""
+    norte, _sur, caro, _barato = catalogo
     MetaComercial.objects.create(
         id_producto=caro, id_punto_venta=norte, fecha_meta=date(2026, 3, 1), meta_cantidad=5
-    )
-    # La meta de abril no le sirve a marzo: se mira mes por mes.
-    MetaComercial.objects.create(
-        id_producto=caro, id_punto_venta=sur, fecha_meta=date(2026, 4, 1), meta_cantidad=5
     )
     _producto_del_plan_belkin('SKU-2')
 
@@ -6012,22 +6009,21 @@ def test_el_informe_de_claro_solo_carga_ventas_con_meta_en_ese_punto(editor, cat
         editor,
         [
             ('SKU-1', 'PDV-001', '601', date(2026, 3, 4)),  # con meta en ese punto
-            ('SKU-1', 'PDV-002', '601', date(2026, 3, 4)),  # sin meta en marzo en ese punto
-            ('SKU-2', 'PDV-002', '601', date(2026, 3, 5)),  # del plan Belkin: entra siempre
+            ('SKU-1', 'PDV-002', '601', date(2026, 3, 4)),  # sin meta en ese punto: entra igual
+            ('SKU-2', 'PDV-002', '601', date(2026, 3, 5)),  # del plan Belkin
         ],
     ).json()
 
-    assert (datos['ventas']['creadas'], datos['ventas']['sinMeta']) == (2, 1)
-    assert 'no tiene meta ese mes en ese punto' in datos['message']
+    assert (datos['ventas']['creadas'], datos['ventas']['sinMeta']) == (3, 0)
+    assert 'no tiene meta' not in datos['message']
     assert set(Venta.objects.values_list('id_producto', 'id_punto_venta')) == {
         ('SKU-1', 'PDV-001'),
+        ('SKU-1', 'PDV-002'),
         ('SKU-2', 'PDV-002'),
     }
 
 
-def test_el_excel_de_ventas_de_claro_solo_carga_las_que_tienen_meta_ese_mes(
-    app_bi_trade, catalogo
-):
+def test_el_excel_de_ventas_de_claro_carga_las_que_no_tienen_meta(app_bi_trade, catalogo):
     norte, _sur, caro, _barato = catalogo
     MetaComercial.objects.create(
         id_producto=caro, id_punto_venta=norte, fecha_meta=date(2026, 11, 1), meta_cantidad=5
@@ -6047,10 +6043,12 @@ def test_el_excel_de_ventas_de_claro_solo_carga_las_que_tienen_meta_ese_mes(
     )
 
     assert respuesta.status_code == 200, respuesta.json()
-    assert respuesta.json()['created'] == 1
-    assert '2 venta(s) no entraron' in respuesta.json()['message']
-    assert list(Venta.objects.values_list('fecha_venta', 'cantidad_vendida')) == [
-        (date(2026, 11, 3), 2)
+    assert respuesta.json()['created'] == 3
+    assert 'no entraron' not in respuesta.json()['message']
+    assert sorted(Venta.objects.values_list('fecha_venta', 'cantidad_vendida')) == [
+        (date(2026, 10, 20), 1),
+        (date(2026, 11, 3), 2),
+        (date(2026, 11, 3), 4),
     ]
 
 
@@ -6071,17 +6069,16 @@ def test_los_canales_aparte_cargan_las_ventas_aunque_no_tengan_meta(app_bi_trade
     assert 'meta' not in respuesta.json()['message']
 
 
-def test_el_tablero_de_claro_solo_cuenta_lo_que_tiene_meta(app_bi_trade, catalogo):
+def test_el_tablero_de_claro_cuenta_todas_las_ventas_de_sus_puntos(app_bi_trade, catalogo):
+    """Como el Power BI: lo vendido es todo lo vendido; la meta es contra qué se mide."""
     norte, sur, caro, barato = catalogo
     MetaComercial.objects.create(
         id_producto=caro, id_punto_venta=norte, fecha_meta=date(2026, 3, 1), meta_cantidad=5
     )
-    # Del plan Belkin: el informe lo carga sin meta, pero eso es para el tablero del plan.
-    _producto_del_plan_belkin('SKU-2')
     for producto, punto, dia, cantidad in (
-        (caro, norte, 4, 2),  # cuenta
-        (barato, norte, 4, 3),  # sin meta en ese punto
-        (caro, sur, 5, 1),  # el punto sur no tiene meta
+        (caro, norte, 4, 2),
+        (barato, norte, 4, 3),  # sin meta en ese punto: cuenta igual
+        (caro, sur, 5, 1),  # el punto sur no tiene meta: cuenta igual
     ):
         Venta.objects.create(
             id_producto=producto,
@@ -6094,13 +6091,13 @@ def test_el_tablero_de_claro_solo_cuenta_lo_que_tiene_meta(app_bi_trade, catalog
     lector = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
 
     mes = lector.get('/api/bi-trade/avance-mensual?anio=2026&mes=3').json()
-    assert (mes['totales']['ventasCantidad'], mes['totales']['inventarioUnidades']) == (2, 4)
-    assert [fila['label'] for fila in mes['porPuntoVenta']] == [norte.nombre_pdv]
-    assert mes['puntosVenta'] == [{'idPuntoVenta': 'PDV-001', 'nombrePdv': norte.nombre_pdv}]
+    assert (mes['totales']['ventasCantidad'], mes['totales']['inventarioUnidades']) == (6, 14)
+    assert {fila['label'] for fila in mes['porPuntoVenta']} == {norte.nombre_pdv, sur.nombre_pdv}
+    assert {p['idPuntoVenta'] for p in mes['puntosVenta']} == {'PDV-001', 'PDV-002'}
 
     dia = lector.get('/api/bi-trade/cumplimiento-diario?fecha=2026-03-04').json()
-    assert dia['totales']['realCantidad'] == 2
-    assert [p['idPuntoVenta'] for p in dia['puntosVenta']] == ['PDV-001']
+    assert dia['totales']['realCantidad'] == 5
+    assert {p['idPuntoVenta'] for p in dia['puntosVenta']} == {'PDV-001', 'PDV-002'}
 
 
 def test_el_avance_por_punto_dice_cuanto_alcanzaria_con_su_inventario(app_bi_trade, catalogo):

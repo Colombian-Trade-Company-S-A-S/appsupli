@@ -152,11 +152,17 @@ export interface FuenteDatos {
   importarFalabella?: ImportadorFalabella;
   /** Los reportes .xlsx del portal de Homecenter, desde el tablero. Solo HC. */
   importarHc?: ImportadorHc;
-  /** La hoja «Análisis de información», como en el Power BI. Solo Tmk, en la app. */
-  analisis?: typeof biTradeApiTmk.analisis;
-  /** La hoja «Variaciones», como en el Power BI. Solo Tmk, en la app. */
-  variaciones?: typeof biTradeApiTmk.variaciones;
+  /** La hoja «Análisis de información», como en los Power BI. Solo en la app. */
+  analisis?: typeof biTradeApi.analisis;
+  /** La hoja «Variaciones», como en los Power BI. Solo en la app. */
+  variaciones?: typeof biTradeApi.variaciones;
 }
+
+/**
+ * Las dos hojas que vienen de los Power BI. Van en la fuente de la app y no
+ * en `PERFILES` para que el enlace público, que no las tiene, no las muestre.
+ */
+const HOJAS_DE_ANALISIS: HojaTablero[] = ['analisis', 'variaciones'];
 
 /** Claro, con sesión: todo habilitado. */
 export const fuenteApp: FuenteDatos = {
@@ -165,6 +171,9 @@ export const fuenteApp: FuenteDatos = {
   base: '/inicio/bi-trade/claro',
   canal: 'claro',
   ...PERFILES.claro,
+  hojas: [...PERFILES.claro.hojas, ...HOJAS_DE_ANALISIS],
+  analisis: biTradeApi.analisis,
+  variaciones: biTradeApi.variaciones,
   avanceMensual: biTradeApi.avanceMensual,
   cumplimientoDiario: biTradeApi.cumplimientoDiario,
   tickets: biTradeApi.tickets,
@@ -196,6 +205,9 @@ function fuenteDeCanal(
     base,
     canal,
     ...PERFILES[canal],
+    hojas: [...PERFILES[canal].hojas, ...HOJAS_DE_ANALISIS],
+    analisis: recursos.analisis,
+    variaciones: recursos.variaciones,
     avanceMensual: recursos.avanceMensual,
     cumplimientoDiario: recursos.cumplimientoDiario,
     tickets: () => Promise.reject(new Error(`${PERFILES[canal].nombreCanal} no tiene concurso.`)),
@@ -237,11 +249,6 @@ export const fuenteTmk: FuenteDatos = {
   importarInforme: biTradeApiTmk.importarInforme,
   // En Tmk el detalle es solo por punto de venta: la regional no enlaza.
   detalleRegional: undefined,
-  // Las dos hojas del Power BI de Tmk e Ecommerce. Van aquí y no en
-  // `PERFILES` para que el enlace público, que no las tiene, no las muestre.
-  hojas: [...PERFILES.tmk.hojas, 'analisis', 'variaciones'],
-  analisis: biTradeApiTmk.analisis,
-  variaciones: biTradeApiTmk.variaciones,
 };
 
 export function FuenteDatosProvider({

@@ -13,6 +13,7 @@ from . import (
     views_precios,
     views_tmk,
 )
+from .analisis import vista_analisis, vista_variaciones
 from .canales import CLARO, FALABELLA, HC, TMK
 
 app_name = 'bi_trade'
@@ -208,9 +209,15 @@ urlpatterns = [
         _tmk.cumplimiento_diario_tmk_exportar,
         name='tmk-cumplimiento-diario-exportar',
     ),
-    # Las hojas que en el Power BI de Tmk e Ecommerce eran «Análisis de
-    # información» y «Variaciones».
-    path('tmk/analisis', _tmk.analisis_tmk, name='tmk-analisis'),
-    path('tmk/variaciones', _tmk.variaciones_tmk, name='tmk-variaciones'),
+    # Las hojas «Análisis de información» y «Variaciones» de los Power BI, en
+    # los cuatro canales: el mismo cálculo con las tablas de cada uno.
+    path('analisis', vista_analisis(CLARO), name='analisis'),
+    path('variaciones', vista_variaciones(CLARO), name='variaciones'),
+    path('hc/analisis', vista_analisis(HC), name='hc-analisis'),
+    path('hc/variaciones', vista_variaciones(HC), name='hc-variaciones'),
+    path('falabella/analisis', vista_analisis(FALABELLA), name='falabella-analisis'),
+    path('falabella/variaciones', vista_variaciones(FALABELLA), name='falabella-variaciones'),
+    path('tmk/analisis', vista_analisis(TMK), name='tmk-analisis'),
+    path('tmk/variaciones', vista_variaciones(TMK), name='tmk-variaciones'),
     *router.urls,
 ]

@@ -310,3 +310,28 @@ def test_no_se_crea_una_marca_repetida_y_las_repetidas_se_fusionan(blue):
     assert ProductoHc.objects.get().marca_id == generica.nombre
     producto.refresh_from_db()
     assert producto.marca_id == 'Generica'
+
+
+# ── Metas del histórico con pesos fijados ──────────────────────────────────
+
+
+def test_la_meta_claro_del_historico_vale_sus_pesos(blue):
+    """El Power BI fijó la meta en pesos, con unidades partidas: vale eso."""
+    punto, producto, editor = blue
+    meta = MetaComercial.objects.create(
+        id_producto=producto, id_punto_venta=punto, fecha_meta=date(2026, 3, 1),
+        meta_cantidad=10, meta_dinero_fija=377_000,
+    )
+
+    avance = editor.get('/api/bi-trade/avance-mensual?anio=2026&mes=3').json()['totales']
+    assert avance['metaDinero'] == 377_000
+    assert editor.get('/api/bi-trade/metas/resumen').json()['metaDinero'] == 377_000
+    [fila] = editor.get('/api/bi-trade/metas').json()['items']
+    assert fila['metaDinero'] == 377_000
+
+    # Cambiarle las unidades le quita lo fijado: vale unidades × precio del mes.
+    cambio = editor.patch(f'/api/bi-trade/metas/{meta.pk}', {'metaCantidad': 12}, format='json')
+    assert cambio.status_code == 200, cambio.data
+    assert cambio.json()['metaDinero'] == 12 * 40_000
+    meta.refresh_from_db()
+    assert meta.meta_dinero_fija is None

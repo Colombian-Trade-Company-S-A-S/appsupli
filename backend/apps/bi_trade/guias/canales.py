@@ -61,8 +61,6 @@ TMK = {
     'detalle_regional': False,
     'codigo_punto': 'el código del centro en el ERP',
     'codigo_producto': 'el código del material en el ERP (por ejemplo, 7023988)',
-    # Las hojas «Análisis de información» y «Variaciones» del Power BI.
-    'con_analisis': True,
 }
 
 
@@ -199,15 +197,13 @@ def glosario(g: Guia, c):
 
 def avance_del_mes(g: Guia, c):
     g.h1('El tablero: «Avance del mes»')
+    hojas = ['«Avance del mes»', '«Cumplimiento diario»']
     if c['con_concurso']:
-        otras = ', «Cumplimiento diario» y «Concurso de tickets»'
-    elif c.get('con_analisis'):
-        otras = ', «Cumplimiento diario», «Análisis de información» y «Variaciones»'
-    else:
-        otras = ' y «Cumplimiento diario»'
+        hojas.append('«Concurso de tickets»')
+    hojas += ['«Análisis de información»', '«Variaciones»']
     g.p(
         'Es la primera hoja del informe y responde una pregunta: <b>¿vamos a llegar a la meta '
-        f'este mes?</b> Arriba están las pestañas: «Avance del mes»{otras}.'
+        f'este mes?</b> Arriba están las pestañas: {", ".join(hojas[:-1])} y {hojas[-1]}.'
     )
     g.h2('Los filtros')
     g.vinetas([
@@ -218,12 +214,6 @@ def avance_del_mes(g: Guia, c):
         '<b>Descargar mes:</b> baja un Excel con las tres vistas del mes: día por día, por '
         'regional y por punto de venta.',
     ])
-    if c['clave'] == 'claro':
-        g.consejo(
-            'Solo aparecen los puntos con meta',
-            'En Claro, el filtro de punto de venta y las tablas muestran solo los puntos que '
-            'tienen meta en el mes que estás mirando. Si falta un punto, revisa sus metas.',
-        )
     if c['meta_por_punto']:
         g.consejo(
             'El filtro de marca en Homecenter',
@@ -355,11 +345,31 @@ def cumplimiento_diario(g: Guia, c):
 
 def analisis_y_variaciones(g: Guia, c):
     g.h1('«Análisis de información» y «Variaciones»')
-    g.p(
-        'Son las dos hojas que antes estaban en el Power BI de Tmk e Ecommerce, con los mismos '
-        'números. Arriba de cada una eliges si mirar en <b>Dinero</b> o en <b>Unidades</b>, y '
-        'filtras por punto de venta, marca y producto: los filtros mandan en toda la hoja.'
+    filtros = (
+        'punto de venta, marca y producto'
+        if c['clave'] == 'tmk'
+        else 'regional, materiales, punto de venta, marca y producto'
     )
+    g.p(
+        'Son las dos hojas que estaban en los Power BI de ventas, ahora en la app. Arriba de cada '
+        'una eliges si mirar en <b>Dinero</b> o en <b>Unidades</b>, y filtras por '
+        f'{filtros}: los filtros mandan en toda la hoja. Al elegir una regional, el filtro de '
+        'puntos deja solo los suyos; al elegir una marca, el de productos deja solo los suyos.'
+    )
+    if c['meta_por_punto']:
+        g.consejo(
+            'En Homecenter, la meta es de la tienda',
+            'La meta es de cada tienda, en pesos. Por eso «Contra la meta» se abre por regional '
+            'o por tienda, y los productos de una tienda muestran solo lo vendido. La marca y el '
+            'producto no recortan la meta: ves lo vendido de esa marca contra la meta de toda la '
+            'tienda. En unidades no hay meta que medir.',
+        )
+    con_regional = c['clave'] != 'tmk'
+    cortes_comparacion = (
+        'regional, punto de venta, marca o producto' if con_regional
+        else 'punto de venta, marca o producto'
+    )
+    cortes = 'regional o tienda' if c['meta_por_punto'] else cortes_comparacion
     g.h2('«Análisis de información»: un corte del mes visto de tres maneras')
     g.p(
         'Arriba eliges el <b>mes</b> con las flechas y el <b>corte</b>: del día X al día Y. Un mes '
@@ -376,15 +386,14 @@ def analisis_y_variaciones(g: Guia, c):
              'rayita que marca dónde debería ir. <b>Se debería llevar</b> es la meta repartida '
              'entre los días hábiles del mes, contando los del corte que ya pasaron: un mes '
              'cerrado debería llevar la meta entera. <b>Diferencia</b> es lo vendido menos lo que '
-             'se debería llevar; en rojo, lo que falta. Debajo, cada punto de venta con sus '
-             'productos (clic en el punto para cerrarlo o abrirlo).'],
+             'se debería llevar; en rojo, lo que falta. En el <b>Desglose</b> lo abres por '
+             f'{cortes}; un punto de venta se abre en sus productos con un clic.'],
             ['<b>Contra el año pasado</b>',
              'Los mismos días del mismo mes, un año antes: lo de cada año, la diferencia, la '
              'variación en % y cuántos productos vendieron más (↑) y menos (↓). La gráfica <b>Día '
-             'por día</b> pone las dos líneas juntas: este año en color y el pasado en gris. En el '
-             '<b>Desglose</b> eliges ver por punto de venta (clic para abrir sus productos), por '
-             'marca o por producto; cada fila trae dos barritas, gris lo de antes y en color lo '
-             'de ahora.'],
+             'por día</b> pone las dos líneas juntas: este año en color y el pasado en gris. El '
+             f'<b>Desglose</b> se abre por {cortes_comparacion}; cada fila trae dos barritas, gris '
+             'lo de antes y en color lo de ahora.'],
             ['<b>Contra el mes anterior</b>',
              'Lo mismo, contra los mismos días del mes anterior. Si el corte llega al 30 o al 31 '
              'y el mes anterior es más corto, se compara contra los días que tenga.'],
@@ -401,8 +410,8 @@ def analisis_y_variaciones(g: Guia, c):
     g.vinetas([
         '<b>Ventas por mes:</b> una columna por mes y, debajo de cada mes, cuánto cambió contra '
         'el anterior: verde con ↑ si subió, rojo con ↓ si bajó.',
-        '<b>Mes a mes:</b> la tabla por punto de venta, por marca o por producto. Cada celda trae '
-        'lo vendido y, debajo, su variación. Pasa el cursor para ver la cifra exacta.',
+        f'<b>Mes a mes:</b> la tabla por {cortes_comparacion}. Cada celda trae lo vendido y, '
+        'debajo, su variación. Pasa el cursor para ver la cifra exacta.',
         'El <b>mes en curso</b> va más claro en la gráfica y marcado con * en la tabla, y dice '
         '«en curso» en vez de una variación: todavía no cierra, así que compararlo contra un mes '
         'completo diría que se cayó.',
@@ -681,28 +690,21 @@ def metas(g: Guia, c):
         + ('' if c['meta_por_punto'] else ', producto, marca')
         + ' y rango de valor, y ver arriba cuántas metas hay cargadas y cuánto suman.'
     )
-    if c['clave'] == 'claro':
-        g.importante(
-            'En Claro, la meta va primero',
-            'Al importar ventas solo entran las de productos que tienen meta ese mes en ese punto '
-            '(más los productos del plan Recomiéndame Belkin). Por eso, al empezar el mes, carga '
-            'las metas <b>antes</b> de importar las ventas.',
-        )
-    elif c['clave'] in ('tmk', 'falabella'):
+    if c['clave'] in ('claro', 'tmk', 'falabella'):
         g.consejo(
             'Las ventas sin meta también cuentan',
-            f'En {c["canal"]} entra toda venta de un producto que exista, tenga meta o no. Pero '
-            'sin meta no hay contra qué medir: carga las metas del mes para que el cumplimiento '
-            'tenga sentido.',
+            f'En {c["canal"]} entra toda venta de un producto que exista, tenga meta o no, como '
+            'en el Power BI. Pero sin meta no hay contra qué medir: carga las metas del mes para '
+            'que el cumplimiento tenga sentido.',
         )
-    if c['clave'] == 'tmk':
+    if c['clave'] in ('claro', 'tmk'):
         g.consejo(
             'Las metas del histórico conservan sus pesos',
             'Las metas de enero de 2025 a octubre de 2026 vienen del Power BI, donde se fijaron '
-            'en pesos, a veces con un precio distinto al de la venta. Por eso valen exactamente '
-            'esos pesos y el mes cuadra con lo que se midió entonces. Si a una de ellas le '
-            'cambias las unidades, el producto o la fecha, pasa a valer unidades × precio del '
-            'mes, como cualquier otra.',
+            'en pesos, a veces con unidades partidas o con un precio distinto al de la venta. Por '
+            'eso valen exactamente esos pesos y el mes cuadra con lo que se midió entonces. Si a '
+            'una de ellas le cambias las unidades, el producto o la fecha, pasa a valer unidades '
+            '× precio del mes, como cualquier otra.',
         )
 
 
@@ -832,9 +834,6 @@ def importar_erp(g: Guia, c):
         ['Omitidos: punto de venta no está en la app',
          'El centro no existe en la app. Créalo y vuelve a importar.'],
     ]
-    if c['clave'] == 'claro':
-        filas.insert(4, ['Omitidos: sin meta ese mes en ese punto',
-                         'El producto no tiene meta. Carga la meta y vuelve a importar.'])
     filas += [
         ['Días cargados / Días que ya tenían datos',
          'Qué días se llenaron y cuáles se respetaron.'],
@@ -1140,9 +1139,8 @@ def guia_canal(c) -> bytes:
     ]
     if c['con_concurso']:
         secciones.append('«Concurso de tickets»')
-    if c.get('con_analisis'):
-        secciones.append('«Análisis de información» y «Variaciones»')
-    secciones += ['Cómo se mantiene al día la información', 'Productos y precios',
+    secciones += ['«Análisis de información» y «Variaciones»',
+                  'Cómo se mantiene al día la información', 'Productos y precios',
                   'Puntos de venta', 'Metas', 'Ventas e inventario', 'Compartir el tablero',
                   'Rutina recomendada', 'Preguntas frecuentes']
     g.indice(secciones)
@@ -1154,8 +1152,7 @@ def guia_canal(c) -> bytes:
     cumplimiento_diario(g, c)
     if c['con_concurso']:
         concurso(g, c)
-    if c.get('con_analisis'):
-        analisis_y_variaciones(g, c)
+    analisis_y_variaciones(g, c)
     como_se_actualiza(g, c)
     productos(g, c)
     puntos_de_venta(g, c)

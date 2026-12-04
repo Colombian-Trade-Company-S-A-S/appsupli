@@ -26,7 +26,7 @@ import {
 } from '@/shared/components/ui';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
-import type { Comparacion, FilaComparacion, MedidaComparacion } from '../api';
+import type { Comparacion, CortesDe, FilaComparacion, MedidaComparacion } from '../api';
 import { ACCION_TARJETA } from './estilos';
 
 // ── Medidas y formatos ─────────────────────────────────────────────────────
@@ -45,14 +45,16 @@ export const formatear = (valor: number, medida: MedidaAnalisis) =>
 export const formatearCorto = (valor: number, medida: MedidaAnalisis) =>
   medida === 'dinero' ? formatoMonedaCorta(valor) : formatoNumero(valor);
 
+/** Espacio que no se parte: la gráfica corta las marcas del eje en los espacios normales. */
+const NBSP = ' ';
+
 /** Las marcas del eje: cortas y sin ceros de más («$28 M», «$1.5 M»), para que no se partan. */
 export const formatearEje = (valor: number, medida: MedidaAnalisis) => {
   if (medida !== 'dinero') return formatoNumero(valor);
-  // Espacio que no se parte: la gráfica corta las marcas en los espacios normales.
   const abs = Math.abs(valor);
-  if (abs >= 1_000_000_000) return `$${Number((valor / 1_000_000_000).toFixed(1))} MM`;
-  if (abs >= 1_000_000) return `$${Number((valor / 1_000_000).toFixed(1))} M`;
-  if (abs >= 1_000) return `$${Math.round(valor / 1_000)} K`;
+  if (abs >= 1_000_000_000) return `$${Number((valor / 1_000_000_000).toFixed(1))}${NBSP}MM`;
+  if (abs >= 1_000_000) return `$${Number((valor / 1_000_000).toFixed(1))}${NBSP}M`;
+  if (abs >= 1_000) return `$${Math.round(valor / 1_000)}${NBSP}K`;
   return `$${valor}`;
 };
 
@@ -333,16 +335,83 @@ export function LineaSerie({
 // ── El desglose ────────────────────────────────────────────────────────────
 
 /** Por dónde se abre una comparación. */
-export type Corte = 'punto' | 'marca' | 'producto';
+export type Corte = 'regional' | 'punto' | 'marca' | 'producto';
 
 export const CORTES: { value: Corte; label: string }[] = [
+  { value: 'regional', label: 'Regional' },
   { value: 'punto', label: 'Punto de venta' },
   { value: 'marca', label: 'Marca' },
   { value: 'producto', label: 'Producto' },
 ];
 
+/**
+ * Los cortes que tiene un canal: Tmk no corta por regional (sus dos puntos
+ * son la misma, «Nacional»), y la meta de Homecenter es de la tienda, así que
+ * contra la meta no se abre por marca ni por producto.
+ */
+export const cortesDe = (conRegional: boolean, soloTiendas = false): Corte[] =>
+  CORTES.map((c) => c.value).filter(
+    (c) => (conRegional || c !== 'regional') && (!soloTiendas || c === 'regional' || c === 'punto'),
+  );
+
+/** Las filas de un corte; las de punto de venta traen sus productos adentro. */
+export const filasDelCorte = <F,>(
+  datos: CortesDe<F> | undefined,
+  corte: Corte,
+): (F & { productos?: F[] })[] => {
+  if (!datos) return [];
+  if (corte === 'punto') return datos.porPuntoVenta;
+  // Las demás no traen productos adentro: el campo, sencillamente, no está.
+  const filas =
+    corte === 'regional'
+      ? datos.porRegional
+      : corte === 'marca'
+        ? datos.porMarca
+        : datos.porProducto;
+  return filas as (F & { productos?: F[] })[];
+};
+
 /** Cuántas filas se ven antes de «Ver todos». */
-const FILAS_VISIBLES = 12;
+export const FILAS_VISIBLES = 12;
+
+const NOMBRES_DEL_CORTE: Record<Corte, [string, string]> = {
+  regional: ['regional', 'regionales'],
+  punto: ['punto de venta', 'puntos de venta'],
+  marca: ['marca', 'marcas'],
+  producto: ['producto', 'productos'],
+};
+
+/**
+ * La nota debajo de un desglose: cuántas filas hay y, si los puntos se abren
+ * en sus productos, que se abren.
+ */
+export const pieDelCorte = (corte: Corte, cuantas: number, seAbren = corte === 'punto') => {
+  const [una, varias] = NOMBRES_DEL_CORTE[corte];
+  const conteo = `${cuantas} ${cuantas === 1 ? una : varias}, de mayor a menor venta.`;
+  return seAbren ? `${conteo} Haz clic en un punto para ver sus productos.` : conteo;
+};
+
+/** Lo que va al lado del nombre de una fila: la marca de un producto o la regional de un punto. */
+export function NombreFila({
+  label,
+  detalle,
+  negrita = false,
+}: {
+  label: string;
+  detalle?: string | null;
+  negrita?: boolean;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className={cn('truncate', negrita && 'font-medium')} title={label}>
+        {label}
+      </span>
+      {detalle && (
+        <span className="shrink-0 text-xs font-normal text-muted-foreground">{detalle}</span>
+      )}
+    </span>
+  );
+}
 
 /**
  * Lo de antes y lo de ahora de cada fila, en dos barras finas a la misma
@@ -380,23 +449,24 @@ export function DesgloseComparacion({
   etiquetaActual,
   etiquetaAnterior,
   cargando,
+  cortes = cortesDe(false),
 }: {
   datos?: Comparacion;
   medida: MedidaAnalisis;
   etiquetaActual: string;
   etiquetaAnterior: string;
   cargando: boolean;
+  /** Los cortes que ofrece el canal (ver `cortesDe`). */
+  cortes?: Corte[];
 }) {
   const [corte, setCorte] = useState<Corte>('punto');
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [todos, setTodos] = useState(false);
 
-  const filas: (FilaComparacion & { productos?: FilaComparacion[] })[] =
-    corte === 'punto'
-      ? (datos?.porPuntoVenta ?? [])
-      : corte === 'marca'
-        ? (datos?.porMarca ?? [])
-        : (datos?.porProducto ?? []);
+  const filas: (FilaComparacion & { productos?: FilaComparacion[] })[] = filasDelCorte(
+    datos,
+    corte,
+  );
   const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
   // La escala de las barras: la cifra más alta de lo que se ve, incluidos los productos abiertos.
   const maximo = Math.max(
@@ -472,7 +542,7 @@ export function DesgloseComparacion({
             variant="outline"
             size="sm"
           >
-            {CORTES.map((opcion) => (
+            {CORTES.filter((opcion) => cortes.includes(opcion.value)).map((opcion) => (
               <ToggleGroupItem key={opcion.value} value={opcion.value}>
                 {opcion.label}
               </ToggleGroupItem>
@@ -521,14 +591,16 @@ export function DesgloseComparacion({
                                 aria-hidden
                               />
                             )}
-                            <span className="truncate" title={fila.label}>
-                              {fila.label}
-                            </span>
-                            {fila.marca && corte === 'producto' && (
-                              <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                                {fila.marca}
-                              </span>
-                            )}
+                            <NombreFila
+                              label={fila.label}
+                              detalle={
+                                corte === 'producto'
+                                  ? fila.marca
+                                  : corte === 'punto' && cortes.includes('regional')
+                                    ? fila.regional
+                                    : null
+                              }
+                            />
                           </span>
                         </TableCell>
                         {celdas(fila, maximo)}
@@ -537,16 +609,7 @@ export function DesgloseComparacion({
                         fila.productos?.map((producto) => (
                           <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
                             <TableCell className="max-w-64 pl-9">
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <span className="truncate" title={producto.label}>
-                                  {producto.label}
-                                </span>
-                                {producto.marca && (
-                                  <span className="shrink-0 text-xs text-muted-foreground">
-                                    {producto.marca}
-                                  </span>
-                                )}
-                              </span>
+                              <NombreFila label={producto.label} detalle={producto.marca} />
                             </TableCell>
                             {celdas(producto, maximoHijos)}
                           </TableRow>
@@ -563,11 +626,7 @@ export function DesgloseComparacion({
               </TableFooter>
             </Table>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {corte === 'punto'
-                  ? 'Haz clic en un punto de venta para ver sus productos.'
-                  : `${filas.length} ${corte === 'marca' ? 'marcas' : 'productos'}, de mayor a menor venta.`}
-              </span>
+              <span>{pieDelCorte(corte, filas.length)}</span>
               {filas.length > FILAS_VISIBLES && (
                 <Button variant="ghost" size="sm" onClick={() => setTodos(!todos)}>
                   {todos ? 'Ver menos' : `Ver los ${filas.length}`}

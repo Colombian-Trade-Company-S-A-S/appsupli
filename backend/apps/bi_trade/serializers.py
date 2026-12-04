@@ -352,6 +352,27 @@ class MetaSerializer(_ParProductoPunto):
             raise serializers.ValidationError('La meta de unidades debe ser al menos 1.')
         return value
 
+    #: Lo que guarda una meta del histórico (Claro y Tmk): sus pesos de entonces.
+    FIJADOS = ('meta_dinero_fija',)
+
+    def validate(self, attrs):
+        """
+        La meta del histórico con pesos fijados los pierde si le cambian las
+        unidades, el producto o la fecha: eran de la meta anterior. Desde ahí
+        vale unidades × precio del mes, como cualquier otra. Las metas de un
+        canal sin ese campo (Falabella) no tienen nada que borrar.
+        """
+        attrs = super().validate(attrs)
+        meta = self.instance
+        fijados = [c for c in self.FIJADOS if getattr(meta, c, None) is not None]
+        if fijados and any(
+            campo in attrs and attrs[campo] != getattr(meta, campo)
+            for campo in ('meta_cantidad', 'id_producto', 'fecha_meta')
+        ):
+            for campo in fijados:
+                attrs[campo] = None
+        return attrs
+
 
 # Catálogos que el frontend necesita para pintar los formularios.
 OPCIONES = {
@@ -698,21 +719,6 @@ class MetaTmkSerializer(MetaSerializer):
                 message=MetaSerializer.Meta.validators[0].message,
             )
         ]
-
-    def validate(self, attrs):
-        """
-        La meta del histórico con pesos fijados los pierde si le cambian las
-        unidades, el producto o la fecha: esos pesos eran de la meta anterior.
-        Desde ahí vale unidades × precio del mes, como cualquier otra.
-        """
-        attrs = super().validate(attrs)
-        meta = self.instance
-        if meta is not None and meta.meta_dinero_fija is not None and any(
-            campo in attrs and attrs[campo] != getattr(meta, campo)
-            for campo in ('meta_cantidad', 'id_producto', 'fecha_meta')
-        ):
-            attrs['meta_dinero_fija'] = None
-        return attrs
 
 
 

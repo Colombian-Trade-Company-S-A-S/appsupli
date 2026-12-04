@@ -140,7 +140,7 @@ export function ImportarInforme({
                   El archivo del ERP, con su hoja «base». De ahí salen las ventas (CMv 601) y el
                   inventario (CMv 1); el resto de los movimientos se ignora.
                   {canal === 'claro' &&
-                    ' Solo entran las ventas de productos con meta ese mes en ese punto de venta, y las de los productos del plan Recomiéndame Belkin: sube primero las metas del mes.'}
+                    ' Entran todas las ventas de los productos y puntos de venta que existan en Claro, tengan meta o no, como en el Power BI. Los puntos «Fuera de Coltrade» no son del catálogo: sus ventas del plan Recomiéndame Belkin van al plan.'}
                   {canal === 'tmk' &&
                     ' Entran todas las ventas de los productos que existan en Tmk, tengan meta o no. Si el archivo vende productos que no están en la app, antes de importar te mostramos cuáles para que elijas cuáles crear.'}
                 </DialogDescription>

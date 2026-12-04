@@ -369,6 +369,13 @@ class MetaComercial(ValorizadaAlPrecioDelMes, TimeStampedModel):
 
     Se llama `MetaComercial` y no `Meta` porque Django reserva ese nombre para
     la configuración interna de cada modelo. La tabla sí se llama `metas`.
+
+    La excepción es el histórico que venía del Power BI (2025 y 2026 hasta
+    octubre): allá la meta se fijó en pesos, con unidades partidas (361,39) y
+    a veces con un precio distinto al de la venta. Esa meta guarda sus pesos
+    en `meta_dinero_fija` y vale eso, para que el mes cuadre con lo que se
+    midió entonces. Cambiarle las unidades, el producto o la fecha la borra:
+    desde ahí vale unidades × precio del mes, como cualquier otra.
     """
 
     id_meta = models.AutoField('id de la meta', primary_key=True)
@@ -388,6 +395,12 @@ class MetaComercial(ValorizadaAlPrecioDelMes, TimeStampedModel):
     )
     fecha_meta = models.DateField('fecha de la meta')
     meta_cantidad = models.PositiveIntegerField('meta de unidades')
+    meta_dinero_fija = models.PositiveBigIntegerField(
+        'meta en dinero fijada',
+        null=True,
+        blank=True,
+        help_text='Vacío: unidades × precio Coltrade del mes.',
+    )
 
     class Meta:
         db_table = 'bi_trade_metas'

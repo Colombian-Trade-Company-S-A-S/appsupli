@@ -7,9 +7,21 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from apps.bi_trade.models import MetaComercialTmk, ProductoTmk, VentaTmk
+from apps.bi_trade.models import (
+    MetaComercial,
+    MetaComercialHc,
+    MetaComercialTmk,
+    ProductoTmk,
+    Venta,
+    VentaFalabella,
+    VentaHc,
+    VentaTmk,
+)
 from apps.bi_trade.tests import (  # noqa: F401
     app_bi_trade,
+    catalogo,
+    catalogo_falabella,
+    catalogo_hc,
     catalogo_tmk,
     cliente_de,
     crear_usuario,
@@ -163,3 +175,94 @@ def test_las_dos_hojas_no_hacen_una_consulta_por_producto(tienda_con_ventas):
             cantidad_vendida=1,
         )
     assert [consultas(ruta) for ruta in rutas] == antes
+
+
+# ── Claro, Homecenter y Falabella: las mismas hojas con sus reglas ──────────
+
+
+def test_claro_cuenta_todas_las_ventas_de_sus_puntos(app_bi_trade, catalogo):  # noqa: F811
+    """Como el Power BI: lo vendido es todo lo vendido; la meta solo es contra qué se mide."""
+    norte, _sur, iphone, redmi = catalogo
+    # Marzo de 2026: el iPhone tiene meta en el norte y el Redmi no. Marzo de 2025, al revés.
+    MetaComercial.objects.create(
+        id_producto=iphone, id_punto_venta=norte, fecha_meta=date(2026, 3, 1), meta_cantidad=2
+    )
+    MetaComercial.objects.create(
+        id_producto=redmi, id_punto_venta=norte, fecha_meta=date(2025, 3, 1), meta_cantidad=1
+    )
+    for producto in (iphone, redmi):
+        for fecha in (date(2026, 3, 4), date(2025, 3, 4)):
+            Venta.objects.create(
+                id_producto=producto, id_punto_venta=norte, fecha_venta=fecha, cantidad_vendida=1
+            )
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    datos = cliente.get('/api/bi-trade/analisis?anio=2026&mes=3').json()
+    meta = datos['contraMeta']['totales']
+    # El Redmi no tiene meta en marzo de 2026, pero su venta cuenta.
+    assert (meta['metaDinero'], meta['ventasDinero']) == (8_000_000, 4_800_000)
+    pasado = datos['contraAnioPasado']['totales']
+    assert (pasado['actualDinero'], pasado['anteriorDinero']) == (4_800_000, 4_800_000)
+    assert [f['label'] for f in datos['contraMeta']['porRegional']] == ['Zona Norte']
+    variaciones = cliente.get('/api/bi-trade/variaciones?desde=2025-03&hasta=2025-03').json()
+    assert variaciones['totales']['dinero'] == 4_800_000
+    avance = cliente.get('/api/bi-trade/avance-mensual?anio=2026&mes=3').json()['totales']
+    assert avance['ventasDinero'] == 4_800_000
+
+
+def test_homecenter_mide_la_tienda_contra_su_meta_en_pesos(app_bi_trade, catalogo_hc):  # noqa: F811
+    tienda, _centro, torre, bombillo = catalogo_hc
+    MetaComercialHc.objects.create(
+        id_punto_venta=tienda, fecha_meta=date(2026, 3, 1), total_meta=5_000_000
+    )
+    for producto, unidades in ((torre, 2), (bombillo, 10)):
+        VentaHc.objects.create(
+            id_producto=producto, id_punto_venta=tienda, fecha_venta=date(2026, 3, 4),
+            cantidad_vendida=unidades,
+        )
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    datos = cliente.get('/api/bi-trade/hc/analisis?anio=2026&mes=3').json()
+    assert datos['metaPorPunto'] is True
+    meta = datos['contraMeta']
+    assert (meta['totales']['metaDinero'], meta['totales']['ventasDinero']) == (
+        5_000_000,
+        2_300_000,
+    )
+    [fila] = meta['porPuntoVenta']
+    assert fila['metaDinero'] == 5_000_000
+    # Los productos solo traen lo vendido: la meta es de la tienda.
+    assert [(p['label'], p['metaDinero']) for p in fila['productos']] == [
+        ('Torre de sonido', 0),
+        ('Bombillo inteligente', 0),
+    ]
+    # Y la marca no la recorta: lo vendido de Aiwa contra la meta de toda la tienda.
+    aiwa = cliente.get('/api/bi-trade/hc/analisis?anio=2026&mes=3&marca=Aiwa').json()
+    totales = aiwa['contraMeta']['totales']
+    assert (totales['metaDinero'], totales['ventasDinero']) == (5_000_000, 2_000_000)
+    variaciones = cliente.get('/api/bi-trade/hc/variaciones?desde=2026-03&hasta=2026-03').json()
+    assert variaciones['totales']['dinero'] == 2_300_000
+
+
+def test_falabella_corta_y_filtra_por_regional(app_bi_trade, catalogo_falabella):  # noqa: F811
+    tienda, audifonos = catalogo_falabella
+    VentaFalabella.objects.create(
+        id_producto=audifonos, id_punto_venta=tienda, fecha_venta=date(2026, 3, 4),
+        cantidad_vendida=2,
+    )
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    datos = cliente.get('/api/bi-trade/falabella/analisis?anio=2026&mes=3').json()
+    assert datos['contraMeta']['totales']['ventasDinero'] == 500_000
+    assert [f['label'] for f in datos['contraMeta']['porRegional']] == ['Zona Norte']
+    otra = cliente.get('/api/bi-trade/falabella/analisis?anio=2026&mes=3&regional=Zona Centro')
+    assert otra.json()['contraMeta']['totales']['ventasDinero'] == 0
+    variaciones = cliente.get('/api/bi-trade/falabella/variaciones?desde=2026-03&hasta=2026-03')
+    assert [f['label'] for f in variaciones.json()['porRegional']] == ['Zona Norte']
+
+
+def test_cada_hoja_pide_el_permiso_de_su_informe(app_bi_trade):  # noqa: F811
+    solo_tmk = cliente_de(crear_usuario('tmk@supli.tech', app_bi_trade, informes=['tmk']))
+    assert solo_tmk.get('/api/bi-trade/tmk/analisis').status_code == 200
+    for ruta in ('analisis', 'hc/analisis', 'falabella/variaciones', 'variaciones'):
+        assert solo_tmk.get(f'/api/bi-trade/{ruta}').status_code == 403, ruta

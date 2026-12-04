@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRightIcon, XIcon } from 'lucide-react';
+import { ChevronRightIcon } from 'lucide-react';
 import {
   Button,
   Card,
@@ -33,22 +33,32 @@ import type {
   FilaMeta,
   MedidaMeta,
 } from '../api';
-import { useAnalisis, useOpciones, useProductos } from '../hooks';
+import { useAnalisis } from '../hooks';
+import { useFuente } from '../fuente';
 import { CampoSelect } from '../components/CampoSelect';
 import { HojasBi } from '../components/HojasBi';
 import { BarraCumplimiento } from '../components/Cumplimiento';
+import { FiltrosDeCorte, usaRegional } from '../components/FiltrosDeCorte';
 import { SelectorMes, mesActual, nombreDelMes, type Mes } from '../components/SelectorMes';
+import { ACCION_TARJETA } from '../components/estilos';
 import {
+  CORTES,
   DesgloseComparacion,
-  LineasPorDia,
   Diferencia,
+  FILAS_VISIBLES,
   FranjaCifras,
+  LineasPorDia,
   MEDIDAS_ANALISIS,
   MedidorRitmo,
+  NombreFila,
   Variacion,
+  cortesDe,
   enMedida,
+  filasDelCorte,
   formatear,
   formatearCorto,
+  pieDelCorte,
+  type Corte,
   type MedidaAnalisis,
 } from '../components/Comparaciones';
 
@@ -81,8 +91,25 @@ const rangoEnTexto = (desde: string, hasta: string) => {
   return `${dias} de ${nombreDelMes({ anio, mes })}`;
 };
 
+const MESES_CORTOS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
+const nombreCorto = (mes: number) => MESES_CORTOS[mes - 1];
+
 /**
- * «Análisis de información», la hoja del Power BI de Tmk e Ecommerce.
+ * «Análisis de información», la hoja de los Power BI de Claro y de Tmk e
+ * Ecommerce, en los cuatro canales.
  *
  * Un corte del mes —del día X al día Y— visto de tres maneras, cada una en su
  * pestaña: contra la meta (y lo que a esta altura se debería llevar), contra
@@ -91,6 +118,8 @@ const rangoEnTexto = (desde: string, hasta: string) => {
  * principal para saber a dónde mirar sin abrirlas.
  */
 export default function AnalisisPage() {
+  const fuente = useFuente();
+  const conRegional = usaRegional(fuente.canal);
   const [parametros, setParametros] = useSearchParams();
   const vista = (
     ['meta', 'anio', 'mes'].includes(parametros.get('vista') ?? '')
@@ -109,8 +138,6 @@ export default function AnalisisPage() {
     ...(dias.desde ? { dia_desde: dias.desde } : {}),
     ...(dias.hasta ? { dia_hasta: dias.hasta } : {}),
   });
-  const { data: opciones } = useOpciones();
-  const { data: productos = [] } = useProductos();
 
   const periodo = data?.periodo;
   const opcionesDia = Array.from({ length: periodo?.diasDelMes ?? 31 }, (_, i) => ({
@@ -119,6 +146,7 @@ export default function AnalisisPage() {
   }));
   const hayCortes = Object.values(cortes).some(Boolean) || !!dias.desde || !!dias.hasta;
   const recargando = isFetching && !isLoading;
+  const totalesMeta = data ? metaEn(data.contraMeta.totales, medida) : null;
 
   const etiquetas = {
     anio: {
@@ -197,51 +225,17 @@ export default function AnalisisPage() {
               </ToggleGroup>
             </div>
           </div>
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t pt-4">
-            <CampoSelect
-              id="analisis-pdv"
-              label="Punto de venta"
-              placeholder="Todos"
-              className="w-40"
-              value={cortes.id_punto_venta ?? ''}
-              onChange={(v) => setCortes({ ...cortes, id_punto_venta: v })}
-              opciones={(data?.puntosVenta ?? []).map((p) => ({
-                value: p.idPuntoVenta,
-                label: p.nombrePdv,
-              }))}
-            />
-            <CampoSelect
-              id="analisis-marca"
-              label="Marca"
-              placeholder="Todas"
-              className="w-40"
-              value={cortes.marca ?? ''}
-              onChange={(v) => setCortes({ ...cortes, marca: v, id_producto: '' })}
-              opciones={(opciones?.marcas ?? []).map((m) => ({ value: m, label: m }))}
-            />
-            <CampoSelect
-              id="analisis-producto"
-              label="Producto"
-              placeholder="Todos"
-              className="min-w-48 flex-1"
-              value={cortes.id_producto ?? ''}
-              onChange={(v) => setCortes({ ...cortes, id_producto: v })}
-              opciones={productos
-                .filter((p) => !cortes.marca || p.marca === cortes.marca)
-                .map((p) => ({ value: p.idProducto, label: p.nombreProducto }))}
-            />
-            <Button
-              variant="ghost"
-              disabled={!hayCortes}
-              onClick={() => {
-                setCortes({});
-                setDias({});
-              }}
-            >
-              <XIcon data-icon="inline-start" />
-              Limpiar
-            </Button>
-          </div>
+          <FiltrosDeCorte
+            prefijo="analisis"
+            valor={cortes}
+            onChange={setCortes}
+            puntos={data?.puntosVenta ?? []}
+            puedeLimpiar={hayCortes}
+            onLimpiar={() => {
+              setCortes({});
+              setDias({});
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -261,9 +255,9 @@ export default function AnalisisPage() {
         <TabsList className="h-auto w-full sm:w-fit">
           <TabsTrigger value="meta" className="gap-2 px-3 py-1.5">
             Contra la meta
-            {data && (
+            {totalesMeta && (
               <span className="text-xs text-muted-foreground tabular-nums">
-                {metaEn(data.contraMeta.totales, medida).cumplimiento}%
+                {totalesMeta.meta ? `${totalesMeta.cumplimiento}%` : '—'}
               </span>
             )}
           </TabsTrigger>
@@ -289,7 +283,12 @@ export default function AnalisisPage() {
 
         <div className={cn('transition-opacity', recargando && 'opacity-60')}>
           <TabsContent value="meta" className="flex flex-col gap-4">
-            <VistaMeta datos={data} medida={medida} cargando={isLoading} />
+            <VistaMeta
+              datos={data}
+              medida={medida}
+              cargando={isLoading}
+              conRegional={conRegional}
+            />
           </TabsContent>
           <TabsContent value="anio" className="flex flex-col gap-4">
             <VistaComparacion
@@ -297,6 +296,7 @@ export default function AnalisisPage() {
               periodo={periodo}
               medida={medida}
               cargando={isLoading}
+              conRegional={conRegional}
               sinPeriodo="El año pasado no tiene esos días."
               {...etiquetas.anio}
             />
@@ -307,6 +307,7 @@ export default function AnalisisPage() {
               periodo={periodo}
               medida={medida}
               cargando={isLoading}
+              conRegional={conRegional}
               sinPeriodo="El mes anterior no tiene esos días: es más corto."
               {...etiquetas.mes}
             />
@@ -316,22 +317,6 @@ export default function AnalisisPage() {
     </div>
   );
 }
-
-const MESES_CORTOS = [
-  'Ene',
-  'Feb',
-  'Mar',
-  'Abr',
-  'May',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dic',
-];
-const nombreCorto = (mes: number) => MESES_CORTOS[mes - 1];
 
 /** Una línea que dice qué se está comparando con qué. */
 function Contexto({ children }: { children: ReactNode }) {
@@ -344,16 +329,25 @@ function VistaMeta({
   datos,
   medida,
   cargando,
+  conRegional,
 }: {
   datos?: AnalisisInformacion;
   medida: MedidaAnalisis;
   cargando: boolean;
+  conRegional: boolean;
 }) {
   const periodo = datos?.periodo;
+  const metaPorPunto = !!datos?.metaPorPunto;
   const t = datos ? metaEn(datos.contraMeta.totales, medida) : null;
+  // Sin meta no hay cumplimiento ni ritmo que mostrar: se dice, no se pone un 0%.
+  const sinMeta = !!t && !t.meta;
   const esperado = periodo?.habilesDelMes
     ? Math.round((periodo.habilesCorridos * 1000) / periodo.habilesDelMes) / 10
     : 0;
+  const porQueSinMeta =
+    metaPorPunto && medida === 'cantidad'
+      ? 'La meta de las tiendas es en pesos'
+      : 'No hay meta cargada en el mes';
 
   return (
     <>
@@ -362,6 +356,8 @@ function VistaMeta({
           Del {rangoEnTexto(periodo.desde, periodo.hasta)}. Lo que se debería llevar es la meta del
           mes por los {periodo.habilesCorridos} de {periodo.habilesDelMes} días hábiles del corte
           que ya pasaron.
+          {metaPorPunto &&
+            ' La meta es de cada tienda, en pesos: los productos muestran solo lo vendido.'}
         </Contexto>
       )}
       <FranjaCifras
@@ -369,8 +365,8 @@ function VistaMeta({
         cifras={[
           {
             label: 'Meta del mes',
-            value: t ? formatearCorto(t.meta, medida) : '—',
-            hint: t ? formatear(t.meta, medida) : undefined,
+            value: t && !sinMeta ? formatearCorto(t.meta, medida) : '—',
+            hint: t ? (sinMeta ? porQueSinMeta : formatear(t.meta, medida)) : undefined,
           },
           {
             label: 'Ventas',
@@ -379,69 +375,93 @@ function VistaMeta({
           },
           {
             label: 'Cumplimiento',
-            value: t ? `${t.cumplimiento}%` : '—',
-            children: t ? <MedidorRitmo porcentaje={t.cumplimiento} esperado={esperado} /> : null,
-            hint: `La rayita: debería ir en ${esperado}%`,
+            value: t && !sinMeta ? `${t.cumplimiento}%` : '—',
+            children:
+              t && !sinMeta ? (
+                <MedidorRitmo porcentaje={t.cumplimiento} esperado={esperado} />
+              ) : null,
+            hint: sinMeta ? undefined : `La rayita: debería ir en ${esperado}%`,
           },
           {
             label: 'Se debería llevar',
-            value: t ? formatearCorto(t.deberia, medida) : '—',
-            hint: t ? formatear(t.deberia, medida) : undefined,
+            value: t && !sinMeta ? formatearCorto(t.deberia, medida) : '—',
+            hint: t && !sinMeta ? formatear(t.deberia, medida) : undefined,
           },
           {
             label: 'Diferencia',
-            value: t ? <Diferencia valor={t.diferencia} medida={medida} corto /> : '—',
-            hint: t
-              ? t.diferencia < 0
-                ? 'Falta para ir al día'
-                : 'Adelante de lo esperado'
-              : undefined,
+            value: t && !sinMeta ? <Diferencia valor={t.diferencia} medida={medida} corto /> : '—',
+            hint:
+              t && !sinMeta
+                ? t.diferencia < 0
+                  ? 'Falta para ir al día'
+                  : 'Adelante de lo esperado'
+                : undefined,
           },
         ]}
       />
-      <TablaMeta
-        filas={datos?.contraMeta.porPuntoVenta ?? []}
-        totales={datos?.contraMeta.totales}
+      <DesgloseMeta
+        datos={datos}
         medida={medida}
         cargando={cargando}
+        cortes={cortesDe(conRegional, metaPorPunto)}
+        metaPorPunto={metaPorPunto}
       />
     </>
   );
 }
 
-function TablaMeta({
-  filas,
-  totales,
+/**
+ * Contra la meta, abierto por regional, por punto de venta (con sus
+ * productos), por marca o por producto. En Homecenter la meta es de la
+ * tienda: se abre por regional o por punto, y sus productos solo traen lo
+ * vendido.
+ */
+function DesgloseMeta({
+  datos,
   medida,
   cargando,
+  cortes,
+  metaPorPunto,
 }: {
-  filas: (FilaMeta & { productos: FilaMeta[] })[];
-  totales?: MedidaMeta;
+  datos?: AnalisisInformacion;
   medida: MedidaAnalisis;
   cargando: boolean;
+  cortes: Corte[];
+  metaPorPunto: boolean;
 }) {
-  // Abiertos de entrada: Tmk tiene dos puntos y lo que importa son sus productos.
-  const [cerrados, setCerrados] = useState<Set<string>>(new Set());
+  const [corte, setCorte] = useState<Corte>('punto');
+  // Qué puntos cambiaron de como abren: con pocos puntos abren todos (Tmk),
+  // con muchos abren cerrados (Claro), para no ver cientos de filas de golpe.
+  const [alternados, setAlternados] = useState<Set<string>>(new Set());
+  const [todos, setTodos] = useState(false);
+
+  const filas: (FilaMeta & { productos?: FilaMeta[] })[] = filasDelCorte(datos?.contraMeta, corte);
+  const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
+  const abrenAbiertos = filas.length <= 3;
   const alternar = (clave: string) =>
-    setCerrados((previos) => {
+    setAlternados((previos) => {
       const siguientes = new Set(previos);
       if (siguientes.has(clave)) siguientes.delete(clave);
       else siguientes.add(clave);
       return siguientes;
     });
 
-  const celdas = (fila: MedidaMeta) => {
+  /** `soloVentas`: un producto de Homecenter, que no tiene meta propia. */
+  const celdas = (fila: MedidaMeta, soloVentas = false) => {
     const m = metaEn(fila, medida);
+    const raya = <span className="text-muted-foreground">—</span>;
     return (
       <>
         <TableCell className="text-right text-muted-foreground tabular-nums">
-          {m.meta ? formatear(m.meta, medida) : '—'}
+          {m.meta ? formatear(m.meta, medida) : raya}
         </TableCell>
         <TableCell className="text-right font-medium tabular-nums">
           {formatear(m.ventas, medida)}
         </TableCell>
         <TableCell className="w-40">
-          {m.meta ? (
+          {soloVentas ? (
+            <span className="block text-right">{raya}</span>
+          ) : m.meta ? (
             <div className="flex items-center gap-2">
               <BarraCumplimiento porcentaje={m.cumplimiento} className="h-1.5" />
               <span className="w-12 shrink-0 text-right text-xs tabular-nums">
@@ -453,10 +473,10 @@ function TablaMeta({
           )}
         </TableCell>
         <TableCell className="hidden text-right text-muted-foreground tabular-nums lg:table-cell">
-          {m.meta ? formatear(m.deberia, medida) : '—'}
+          {m.meta ? formatear(m.deberia, medida) : raya}
         </TableCell>
         <TableCell className="text-right tabular-nums">
-          <Diferencia valor={m.diferencia} medida={medida} />
+          {soloVentas ? raya : <Diferencia valor={m.diferencia} medida={medida} />}
         </TableCell>
       </>
     );
@@ -465,88 +485,116 @@ function TablaMeta({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Por punto de venta y producto</CardTitle>
+        <CardTitle>Desglose</CardTitle>
         <CardDescription>
-          Los productos con meta y los que vendieron sin tenerla. Haz clic en un punto de venta para
-          cerrarlo o abrirlo.
+          {metaPorPunto
+            ? 'Cada tienda contra su meta. Haz clic en una para ver lo que vendió cada producto.'
+            : 'Lo que tiene meta y lo que vendió sin tenerla.'}
         </CardDescription>
+        <div className={ACCION_TARJETA}>
+          <ToggleGroup
+            value={[corte]}
+            onValueChange={(v) => {
+              setCorte((v[0] as Corte) ?? 'punto');
+              setTodos(false);
+            }}
+            variant="outline"
+            size="sm"
+          >
+            {CORTES.filter((opcion) => cortes.includes(opcion.value)).map((opcion) => (
+              <ToggleGroupItem key={opcion.value} value={opcion.value}>
+                {opcion.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
       </CardHeader>
       <CardContent>
-        {cargando ? (
+        {cargando || !datos ? (
           <Skeleton className="h-56 w-full" />
         ) : !filas.length ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             Sin meta ni ventas en el corte.
           </p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Punto de venta / producto</TableHead>
-                <TableHead className="text-right">Meta</TableHead>
-                <TableHead className="text-right">Ventas</TableHead>
-                <TableHead className="text-right">Cumplimiento</TableHead>
-                <TableHead className="hidden text-right lg:table-cell">Se debería llevar</TableHead>
-                <TableHead className="text-right">Diferencia</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filas.map((fila) => {
-                const abierto = !cerrados.has(fila.key);
-                return (
-                  <Fragment key={fila.key}>
-                    <TableRow
-                      className="cursor-pointer font-medium"
-                      onClick={() => alternar(fila.key)}
-                    >
-                      <TableCell>
-                        <span className="flex items-center gap-1.5">
-                          <ChevronRightIcon
-                            className={cn(
-                              'size-4 shrink-0 text-muted-foreground transition-transform',
-                              abierto && 'rotate-90',
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{CORTES.find((c) => c.value === corte)?.label}</TableHead>
+                  <TableHead className="text-right">Meta</TableHead>
+                  <TableHead className="text-right">Ventas</TableHead>
+                  <TableHead className="text-right">Cumplimiento</TableHead>
+                  <TableHead className="hidden text-right lg:table-cell">
+                    Se debería llevar
+                  </TableHead>
+                  <TableHead className="text-right">Diferencia</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibles.map((fila) => {
+                  const conHijos = !!fila.productos?.length;
+                  const abierto = conHijos && abrenAbiertos !== alternados.has(fila.key);
+                  return (
+                    <Fragment key={fila.key}>
+                      <TableRow
+                        className={cn(conHijos && 'cursor-pointer font-medium')}
+                        onClick={conHijos ? () => alternar(fila.key) : undefined}
+                      >
+                        <TableCell className="max-w-72">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {conHijos && (
+                              <ChevronRightIcon
+                                className={cn(
+                                  'size-4 shrink-0 text-muted-foreground transition-transform',
+                                  abierto && 'rotate-90',
+                                )}
+                                aria-hidden
+                              />
                             )}
-                            aria-hidden
-                          />
-                          {fila.label}
-                          <span className="text-xs font-normal text-muted-foreground">
-                            {fila.productos.length} productos
+                            <NombreFila
+                              label={fila.label}
+                              detalle={
+                                corte === 'producto'
+                                  ? fila.marca
+                                  : corte === 'punto' && cortes.includes('regional')
+                                    ? fila.regional
+                                    : null
+                              }
+                            />
                           </span>
-                        </span>
-                      </TableCell>
-                      {celdas(fila)}
-                    </TableRow>
-                    {abierto &&
-                      fila.productos.map((producto) => (
-                        <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
-                          <TableCell className="max-w-72 pl-9">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate" title={producto.label}>
-                                {producto.label}
-                              </span>
-                              {producto.marca && (
-                                <span className="shrink-0 text-xs text-muted-foreground">
-                                  {producto.marca}
-                                </span>
-                              )}
-                            </span>
-                          </TableCell>
-                          {celdas(producto)}
-                        </TableRow>
-                      ))}
-                  </Fragment>
-                );
-              })}
-            </TableBody>
-            {totales && (
+                        </TableCell>
+                        {celdas(fila)}
+                      </TableRow>
+                      {abierto &&
+                        fila.productos?.map((producto) => (
+                          <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
+                            <TableCell className="max-w-72 pl-9">
+                              <NombreFila label={producto.label} detalle={producto.marca} />
+                            </TableCell>
+                            {celdas(producto, metaPorPunto)}
+                          </TableRow>
+                        ))}
+                    </Fragment>
+                  );
+                })}
+              </TableBody>
               <TableFooter>
                 <TableRow>
                   <TableCell>Total</TableCell>
-                  {celdas(totales)}
+                  {celdas(datos.contraMeta.totales)}
                 </TableRow>
               </TableFooter>
-            )}
-          </Table>
+            </Table>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{pieDelCorte(corte, filas.length)}</span>
+              {filas.length > FILAS_VISIBLES && (
+                <Button variant="ghost" size="sm" onClick={() => setTodos(!todos)}>
+                  {todos ? 'Ver menos' : `Ver los ${filas.length}`}
+                </Button>
+              )}
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
@@ -560,6 +608,7 @@ function VistaComparacion({
   periodo,
   medida,
   cargando,
+  conRegional,
   etiquetaActual,
   etiquetaAnterior,
   sinPeriodo,
@@ -568,6 +617,7 @@ function VistaComparacion({
   periodo?: AnalisisInformacion['periodo'];
   medida: MedidaAnalisis;
   cargando: boolean;
+  conRegional: boolean;
   etiquetaActual: string;
   etiquetaAnterior: string;
   sinPeriodo: string;
@@ -647,7 +697,13 @@ function VistaComparacion({
         </CardContent>
       </Card>
 
-      <DesgloseComparacion datos={datos} medida={medida} cargando={cargando} {...etiquetas} />
+      <DesgloseComparacion
+        datos={datos}
+        medida={medida}
+        cargando={cargando}
+        cortes={cortesDe(conRegional)}
+        {...etiquetas}
+      />
     </>
   );
 }
