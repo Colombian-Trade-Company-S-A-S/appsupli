@@ -72,8 +72,8 @@ def con_metas(*meses: tuple[int, int]) -> None:
     """
     Una meta de cada producto en cada punto, para los meses dados.
 
-    Claro solo carga ventas de productos con meta ese mes en ese punto: las
-    pruebas de la mecánica del importador necesitan que todo tenga meta.
+    Claro carga las ventas tengan meta o no; esto queda de cuando solo cargaba
+    las que tenían, y deja el cumplimiento con algo contra qué medirse.
     """
     MetaComercial.objects.bulk_create(
         MetaComercial(
@@ -664,6 +664,7 @@ def test_la_plantilla_trae_los_encabezados_y_las_instrucciones(app_bi_trade):
         'precio_venta_claro',
         'precio_venta_coltrade',
         'puntaje',
+        'cuenta_ventas',
     ]
 
 
@@ -690,6 +691,7 @@ def test_importar_productos_crea_y_luego_actualiza(app_bi_trade):
     marca('Nokia')
     editor = crear_usuario('editor@supli.tech', app_bi_trade, ['bi-trade:data:manage'])
     cliente = cliente_de(editor)
+    # Sin la columna opcional «cuenta_ventas», como un archivo de antes: sirve igual.
     encabezados = (
         'id_producto',
         'nombre_producto',
@@ -706,6 +708,7 @@ def test_importar_productos_crea_y_luego_actualiza(app_bi_trade):
     assert respuesta.status_code == 200
     assert respuesta.data['created'] == 1
     assert Producto.objects.get(pk='SKU-9').marca_id == 'Nokia'
+    assert Producto.objects.get(pk='SKU-9').cuenta_ventas is True
 
     # El mismo código no duplica: actualiza.
     archivo = _archivo_xlsx(
@@ -6098,6 +6101,95 @@ def test_el_tablero_de_claro_cuenta_todas_las_ventas_de_sus_puntos(app_bi_trade,
     dia = lector.get('/api/bi-trade/cumplimiento-diario?fecha=2026-03-04').json()
     assert dia['totales']['realCantidad'] == 5
     assert {p['idPuntoVenta'] for p in dia['puntosVenta']} == {'PDV-001', 'PDV-002'}
+
+
+# ── «Cuenta ventas»: qué productos de Claro dejan entrar sus ventas ─────────
+
+
+def _producto_claro(codigo, cuenta_ventas=True):
+    return Producto.objects.create(
+        id_producto=codigo, nombre_producto=f'Producto {codigo}', marca=marca('Belkin'),
+        precio_venta_claro=60_000, precio_venta_coltrade=50_000, cuenta_ventas=cuenta_ventas,
+    )
+
+
+def test_el_informe_de_claro_omite_los_productos_que_no_cuentan_ventas(editor, catalogo):
+    """Apagado, el informe no carga sus ventas nuevas; lo ya cargado se queda y cuenta."""
+    norte, _sur, _caro, barato = catalogo
+    # Febrero ya estaba cargado cuando el Redmi contaba ventas.
+    Venta.objects.create(
+        id_producto=barato, id_punto_venta=norte, fecha_venta=date(2026, 2, 10),
+        cantidad_vendida=1,
+    )
+    barato.cuenta_ventas = False
+    barato.save(update_fields=['cuenta_ventas'])
+    # Del plan Belkin y apagado: entra igual, su tablero lo necesita.
+    _producto_claro('SKU-3', cuenta_ventas=False)
+    _producto_del_plan_belkin('SKU-3')
+
+    datos = _importar(
+        editor,
+        [
+            ('SKU-1', 'PDV-001', '601', date(2026, 3, 4)),  # cuenta ventas
+            ('SKU-2', 'PDV-001', '601', date(2026, 3, 4)),  # apagado: no entra
+            ('SKU-3', 'PDV-002', '601', date(2026, 3, 5)),  # apagado pero del plan Belkin
+        ],
+    ).json()
+
+    assert (datos['ventas']['creadas'], datos['ventas']['noCuentan']) == (2, 1)
+    assert '«Cuenta ventas»' in datos['message']
+    assert set(
+        Venta.objects.filter(fecha_venta__month=3).values_list('id_producto', flat=True)
+    ) == {'SKU-1', 'SKU-3'}
+    # El histórico no cambia: la venta de febrero sigue y sigue contando.
+    febrero = editor.get('/api/bi-trade/avance-mensual?anio=2026&mes=2').json()['totales']
+    assert febrero['ventasCantidad'] == 1
+
+
+def test_el_excel_de_ventas_de_claro_omite_los_productos_que_no_cuentan(app_bi_trade, catalogo):
+    _norte, _sur, _caro, barato = catalogo
+    barato.cuenta_ventas = False
+    barato.save(update_fields=['cuenta_ventas'])
+    editor = crear_usuario('editor@supli.tech', app_bi_trade, ['bi-trade:data:manage'])
+    archivo = _archivo_xlsx(
+        ('id_producto', 'id_punto_venta', 'fecha_venta', 'cantidad_vendida'),
+        [
+            ('SKU-1', 'PDV-001', date(2026, 11, 3), 2),
+            ('SKU-2', 'PDV-001', date(2026, 11, 3), 4),
+        ],
+    )
+
+    respuesta = cliente_de(editor).post(
+        '/api/bi-trade/ventas/importar', {'archivo': archivo}, format='multipart'
+    )
+
+    assert respuesta.status_code == 200, respuesta.json()
+    assert respuesta.json()['created'] == 1
+    assert '1 venta(s) no entraron' in respuesta.json()['message']
+    assert list(Venta.objects.values_list('id_producto', flat=True)) == ['SKU-1']
+
+
+def test_el_producto_de_claro_muestra_y_cambia_si_cuenta_ventas(editor, catalogo):
+    _producto_del_plan_belkin('SKU-2')
+    productos = {p['idProducto']: p for p in editor.get('/api/bi-trade/productos').json()}
+    assert (productos['SKU-1']['cuentaVentas'], productos['SKU-1']['delPlanBelkin']) == (
+        True,
+        False,
+    )
+    assert productos['SKU-2']['delPlanBelkin'] is True
+
+    cambio = editor.patch('/api/bi-trade/productos/SKU-1', {'cuentaVentas': False}, format='json')
+    assert cambio.status_code == 200, cambio.data
+    assert cambio.json()['cuentaVentas'] is False
+    assert Producto.objects.get(pk='SKU-1').cuenta_ventas is False
+    # La plantilla de Claro trae la columna; los productos de los otros canales no la tienen.
+    from apps.bi_trade.serializers import ProductoTmkSerializer
+    from apps.bi_trade.views import ProductoViewSet
+    from apps.bi_trade.views_tmk import ProductoTmkViewSet
+
+    assert 'cuenta_ventas' in [c.nombre for c in ProductoViewSet.columnas_excel]
+    assert 'cuenta_ventas' not in [c.nombre for c in ProductoTmkViewSet.columnas_excel]
+    assert 'cuenta_ventas' not in ProductoTmkSerializer.Meta.fields
 
 
 def test_el_avance_por_punto_dice_cuanto_alcanzaria_con_su_inventario(app_bi_trade, catalogo):

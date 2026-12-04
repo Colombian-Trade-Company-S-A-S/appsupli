@@ -51,7 +51,6 @@ export default function CumplimientoDiarioPage() {
   const { data, isLoading, isFetching } = useCumplimientoDiario(consulta);
   const { data: opciones } = useOpciones();
   const { data: productos = [] } = useProductos();
-  // Los del mes del día que se mira: en Claro, solo los que tienen meta.
   const puntos = data?.puntosVenta ?? [];
 
   const exportar = useDescarga(() => fuente.exportarDia(consulta), 'Día descargado en Excel');

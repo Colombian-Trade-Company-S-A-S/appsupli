@@ -70,7 +70,7 @@ from .serializers import (
     CampanaSerializer,
     InventarioSerializer,
     MetaSerializer,
-    ProductoSerializer,
+    ProductoClaroSerializer,
     PuntoVentaSerializer,
     RelacionPrecargada,
     VentaSerializer,
@@ -648,6 +648,40 @@ class VentasConMeta:
         )
 
 
+class ProductosQueCuentan:
+    """
+    Qué productos dejan entrar sus ventas al importar.
+
+    En Claro cada producto tiene «Cuenta ventas»: apagado, el importador deja
+    por fuera sus ventas nuevas. Es un filtro al cargar y no al mostrar: lo que
+    ya entró se queda, así que el histórico de cada mes conserva los productos
+    que contaban entonces aunque hoy estén apagados. Los productos del plan
+    Recomiéndame Belkin entran siempre, tengan el check o no: su tablero mide
+    lo que Claro vendió de ellos.
+
+    Los canales sin ese check (los demás) dejan entrar todo. Lee los productos
+    y el plan una sola vez.
+    """
+
+    def __init__(self, canal: Canal):
+        self.filtra = hasattr(canal.producto, 'cuenta_ventas')
+        self.cuentan: set[str] = set()
+        if self.filtra:
+            self.cuentan = set(
+                canal.producto.objects.filter(cuenta_ventas=True).values_list('pk', flat=True)
+            ) | set(ProductoBelkin.objects.values_list('id_producto', flat=True))
+
+    def admite(self, producto: str) -> bool:
+        return not self.filtra or producto in self.cuentan
+
+
+def aviso_no_cuentan(omitidas: int) -> str:
+    return (
+        f'{omitidas} venta(s) no entraron porque su producto tiene apagado «Cuenta ventas». '
+        'Lo que ya estaba cargado no cambia.'
+    )
+
+
 def solo_lo_que_tiene_meta(consulta, canal: Canal, anio: int, mes: int):
     """
     Las ventas o el stock que cuentan en el tablero de un mes.
@@ -748,7 +782,7 @@ class ProductoViewSet(BiTradeViewSet):
     modulo_edicion = 'productos'
     canal = CLARO
     queryset = Producto.objects.annotate(conteo_ventas=Count('ventas')).order_by('nombre_producto')
-    serializer_class = ProductoSerializer
+    serializer_class = ProductoClaroSerializer
     search_fields = ('id_producto', 'nombre_producto', 'marca__nombre')
     filterset_fields = ('marca',)
     nombre_plural = 'los productos'
@@ -770,14 +804,24 @@ class ProductoViewSet(BiTradeViewSet):
                 ejemplo='1189900'),
         Columna('puntaje', tipo='entero', obligatoria=False,
                 ayuda='Opcional. Se usa para la meta de puntos.', ejemplo='90'),
+        Columna('cuenta_ventas', tipo='si_no', obligatoria=False,
+                ayuda='Sí si sus ventas entran al importar, No si se omiten. Vacío: Sí. '
+                      'Lo ya cargado no cambia.', ejemplo='Sí'),
     ]
 
     campos_clave = ('id_producto',)
 
+    def fila_a_payload(self, fila: dict) -> dict:
+        payload = super().fila_a_payload(fila)
+        # Vacío no es «no»: el producto nuevo cuenta ventas y el que existe no cambia.
+        if payload.get('cuenta_ventas') is None:
+            payload.pop('cuenta_ventas', None)
+        return payload
+
     def get_queryset(self):
         # En cada consulta y no en el atributo de clase: «hoy» cambia.
         precios = self.canal.precio.objects.filter(id_producto=OuterRef('pk'))
-        return super().get_queryset().annotate(
+        consulta = super().get_queryset().annotate(
             precio_hoy=precio_vigente(self.canal, timezone.localdate(), 'precio_venta_coltrade'),
             conteo_precios=Coalesce(
                 Subquery(
@@ -786,6 +830,12 @@ class ProductoViewSet(BiTradeViewSet):
                 Value(0),
             ),
         )
+        if self.canal is CLARO:
+            # Los del plan Belkin entran siempre: el listado lo dice sin preguntar fila por fila.
+            consulta = consulta.annotate(
+                del_plan_belkin=Exists(ProductoBelkin.objects.filter(id_producto=OuterRef('pk')))
+            )
+        return consulta
 
     def dependencias(self):
         return [
@@ -887,6 +937,11 @@ class VentaViewSet(BiTradeViewSet):
 
     @property
     def nota_plantilla(self) -> str:
+        if self.canal is CLARO:
+            return (
+                f'{self.nota_base} Solo entran las ventas de los productos con «Cuenta ventas» '
+                'activo y las de los productos del plan Recomiéndame Belkin; las demás se omiten.'
+            )
         if not self.solo_con_meta:
             return self.nota_base
         # El plan Belkin es solo de Claro: en Tmk no hay excepción.
@@ -900,6 +955,18 @@ class VentaViewSet(BiTradeViewSet):
 
     def _importar_filas(self, filas: list[dict], errores: list[dict]) -> tuple[int, int]:
         self.omitidas_sin_meta = 0
+        self.omitidas_no_cuentan = 0
+        cuentan = ProductosQueCuentan(self.canal)
+        if cuentan.filtra:
+            admitidas = [
+                fila
+                for fila in filas
+                if cuentan.admite(str(self.fila_a_payload(fila).get('id_producto') or '').strip())
+            ]
+            self.omitidas_no_cuentan = len(filas) - len(admitidas)
+            if not admitidas:
+                return 0, 0
+            filas = admitidas
         if self.solo_con_meta:
             payloads = [self.fila_a_payload(fila) for fila in filas]
             filtro = VentasConMeta(
@@ -927,8 +994,12 @@ class VentaViewSet(BiTradeViewSet):
         return super()._importar_filas(filas, errores)
 
     def avisos_de_importacion(self) -> list[str]:
-        omitidas = getattr(self, 'omitidas_sin_meta', 0)
-        return [aviso_sin_meta(omitidas)] if omitidas else []
+        avisos = []
+        if getattr(self, 'omitidas_no_cuentan', 0):
+            avisos.append(aviso_no_cuentan(self.omitidas_no_cuentan))
+        if getattr(self, 'omitidas_sin_meta', 0):
+            avisos.append(aviso_sin_meta(self.omitidas_sin_meta))
+        return avisos
     columnas_excel = [
         Columna('id_producto', ayuda='Código de un producto que ya exista.', ejemplo='SKU-1001'),
         Columna('id_punto_venta', ayuda='Código de un punto de venta que ya exista.',
@@ -2285,6 +2356,8 @@ def importar_informe_de(request, canal: Canal = CLARO) -> Response:
         if partes
         else 'No había nada nuevo que cargar del archivo.'
     )
+    if resumen_ventas['no_cuentan']:
+        mensaje = f'{mensaje} {aviso_no_cuentan(resumen_ventas["no_cuentan"])}'
     if resumen_ventas['sin_meta']:
         mensaje = f'{mensaje} {aviso_sin_meta(resumen_ventas["sin_meta"])}'
     if creado['productos_sin_precio']:
@@ -2315,6 +2388,7 @@ def _importar_ventas(lectura, anio, mes, modo, productos, puntos, canal: Canal) 
     las del plan Belkin (ver `VentasConMeta`).
     """
     filtro = VentasConMeta({(anio, mes)}, canal) if canal.solo_con_meta else None
+    cuentan = ProductosQueCuentan(canal)
     del_mes = {
         (producto, centro, fecha): unidades
         for (producto, centro, fecha), unidades in lectura.ventas.items()
@@ -2332,7 +2406,7 @@ def _importar_ventas(lectura, anio, mes, modo, productos, puntos, canal: Canal) 
         # Un día que ya tiene ventas cargadas se deja como está.
         dias_ocupados = set(existentes.values_list('fecha_venta', flat=True).distinct())
 
-    sin_producto = sin_punto = sin_meta = 0
+    sin_producto = sin_punto = sin_meta = no_cuentan = 0
     omitidas_por_dia = 0
     nuevas = []
     for (producto, centro, fecha), unidades in sorted(del_mes.items()):
@@ -2344,6 +2418,9 @@ def _importar_ventas(lectura, anio, mes, modo, productos, puntos, canal: Canal) 
             continue
         if centro not in puntos:
             sin_punto += 1
+            continue
+        if not cuentan.admite(producto):
+            no_cuentan += 1
             continue
         if filtro is not None and not filtro.admite(producto, centro, fecha):
             sin_meta += 1
@@ -2369,6 +2446,8 @@ def _importar_ventas(lectura, anio, mes, modo, productos, puntos, canal: Canal) 
         'sin_punto_venta': sin_punto,
         # Lo que no entró porque el producto no tiene meta ese mes en ese punto.
         'sin_meta': sin_meta,
+        # Lo que no entró porque el producto tiene apagado «Cuenta ventas» (Claro).
+        'no_cuentan': no_cuentan,
         # Lo que no entró porque su día ya tenía ventas cargadas. En modo
         # sobrescribir siempre es cero: ahí no queda nada que respetar.
         'omitidas_por_dia': omitidas_por_dia,

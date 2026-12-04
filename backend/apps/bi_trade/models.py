@@ -261,6 +261,18 @@ class Producto(ConPreciosPorPeriodo, TimeStampedModel):
         'precio de venta Coltrade', validators=[MaxValueValidator(PRECIO_MAXIMO)]
     )
     puntaje = models.IntegerField('puntaje', null=True, blank=True)
+    # Un filtro al importar, no al mostrar: apagarlo no borra ni esconde lo que
+    # ya se cargó, solo deja por fuera sus ventas nuevas. Así el histórico de
+    # cada mes queda con los productos que contaban entonces. Los del plan
+    # Recomiéndame Belkin entran siempre (ver `ProductosQueCuentan`).
+    # `db_default` como en `asesor_pdv`: la base pone «sí» aunque inserte una
+    # versión de la app que todavía no conoce la columna.
+    cuenta_ventas = models.BooleanField(
+        'cuenta sus ventas',
+        default=True,
+        db_default=True,
+        help_text='Si sus ventas entran al importar. Falso: se omiten; lo ya cargado se queda.',
+    )
 
     class Meta:
         db_table = 'bi_trade_productos'

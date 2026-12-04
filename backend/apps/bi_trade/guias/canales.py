@@ -600,6 +600,27 @@ def productos(g: Guia, c):
             '<b>«Productos sin precio»</b> baja la plantilla con los que quedaron en 0 para que '
             'les pongas precio y la subas con «Importar Excel».',
         )
+    if c['clave'] == 'claro':
+        g.h2('«Cuenta ventas»: qué productos entran al importar')
+        g.p(
+            'Cada producto tiene el interruptor <b>«Cuenta ventas»</b>, en la columna del listado '
+            'y en el formulario. Encendido, sus ventas entran al importar el informe o el Excel '
+            'de ventas; apagado, se omiten. Un producto nuevo nace encendido.'
+        )
+        g.vinetas([
+            'Solo decide lo que entra <b>desde ahora</b>: lo que ya está cargado se queda. Si un '
+            'producto contó en noviembre y lo apagas en diciembre, noviembre sigue igual y en '
+            'diciembre ya no entran sus ventas.',
+            'Los productos del <b>plan Recomiéndame Belkin</b> entran siempre, aunque estén '
+            'apagados o no tengan meta: el listado lo marca con «Plan Belkin: entra siempre».',
+            'Si encendiste un producto tarde, vuelve a importar el mes con «Sobrescribir» para '
+            'que entren sus ventas de los días ya cargados.',
+        ])
+        g.consejo(
+            'Desde Excel',
+            'La plantilla de productos trae la columna <b>cuenta_ventas</b> (Sí o No). Vacía, el '
+            'producto nuevo queda encendido y el que ya existe no cambia.',
+        )
     g.h2('Cuando cambia el precio Coltrade: «Precios por periodo»')
     g.p(
         'No cambies el precio base cada vez que cambia el precio: eso cambiaría el valor de las '
@@ -691,11 +712,16 @@ def metas(g: Guia, c):
         + ' y rango de valor, y ver arriba cuántas metas hay cargadas y cuánto suman.'
     )
     if c['clave'] in ('claro', 'tmk', 'falabella'):
+        cuales = (
+            'de un producto con «Cuenta ventas» encendido (y siempre las del plan Belkin)'
+            if c['clave'] == 'claro'
+            else 'de un producto que exista'
+        )
         g.consejo(
             'Las ventas sin meta también cuentan',
-            f'En {c["canal"]} entra toda venta de un producto que exista, tenga meta o no, como '
-            'en el Power BI. Pero sin meta no hay contra qué medir: carga las metas del mes para '
-            'que el cumplimiento tenga sentido.',
+            f'En {c["canal"]} entra toda venta {cuales}, tenga meta o no, como en el Power BI. '
+            'Pero sin meta no hay contra qué medir: carga las metas del mes para que el '
+            'cumplimiento tenga sentido.',
         )
     if c['clave'] in ('claro', 'tmk'):
         g.consejo(
@@ -803,8 +829,10 @@ def importar_erp(g: Guia, c):
     ]
     if c['clave'] == 'claro':
         reglas += [
-            'Solo entran las ventas de productos que tienen <b>meta ese mes en ese punto</b>, y '
-            'las de los productos del plan Recomiéndame Belkin. Sube primero las metas del mes.',
+            'Entran las ventas de los productos con <b>«Cuenta ventas»</b> encendido en '
+            'Productos, <b>tengan meta o no</b>, y siempre las de los productos del plan '
+            'Recomiéndame Belkin. Las de un producto con «Cuenta ventas» apagado se omiten; lo que '
+            'ya estaba cargado de meses anteriores no cambia.',
             'Los productos y puntos de venta que no existen en la app se omiten: este informe no '
             'crea catálogo.',
             'Las ventas de productos del plan Belkin en puntos fuera de Coltrade pasan solas al '
@@ -834,6 +862,10 @@ def importar_erp(g: Guia, c):
         ['Omitidos: punto de venta no está en la app',
          'El centro no existe en la app. Créalo y vuelve a importar.'],
     ]
+    if c['clave'] == 'claro':
+        filas.append(['Omitidos: producto con «Cuenta ventas» apagado',
+                      'El producto existe pero sus ventas no cuentan. Si deben entrar, enciéndelo '
+                      'en Productos y vuelve a importar el mes.'])
     filas += [
         ['Días cargados / Días que ya tenían datos',
          'Qué días se llenaron y cuáles se respetaron.'],
@@ -1077,9 +1109,14 @@ def preguntas(g: Guia, c):
     if c['clave'] == 'claro':
         pr.append((
             'Importé el informe y no veo una venta. ¿Qué pasó?',
-            'Revisa el resumen de la importación. Las causas más comunes: el producto no tiene '
-            'meta ese mes en ese punto, el producto o el punto no existen en la app, o su día ya '
+            'Revisa el resumen de la importación. Las causas más comunes: el producto tiene '
+            '«Cuenta ventas» apagado, el producto o el punto no existen en la app, o su día ya '
             'tenía ventas y estabas en modo Completar.',
+        ))
+        pr.append((
+            'Apagué «Cuenta ventas» de un producto. ¿Se borran sus ventas?',
+            'No. Lo ya cargado se queda; solo dejan de entrar sus ventas en las próximas '
+            'importaciones. Los productos del plan Belkin entran siempre, apagados o no.',
         ))
     elif c['clave'] == 'tmk':
         pr.append((

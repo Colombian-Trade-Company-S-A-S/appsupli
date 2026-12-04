@@ -37,6 +37,13 @@ export interface Producto {
   precioHoy: number | null;
   /** Cuántos precios por periodo tiene registrados. */
   preciosCount: number;
+  /**
+   * Solo Claro: si sus ventas entran al importar. Apagado, el importador las
+   * omite; lo ya cargado se queda.
+   */
+  cuentaVentas?: boolean;
+  /** Solo Claro: si es del plan Recomiéndame Belkin, cuyas ventas entran siempre. */
+  delPlanBelkin?: boolean;
 }
 
 /**
@@ -276,10 +283,7 @@ export interface AvanceMensual {
   serie: DiaAvance[];
   porRegional: FilaAvance[];
   porPuntoVenta: FilaAvance[];
-  /**
-   * Los puntos que ofrece el filtro. En Claro, solo los que tienen meta ese
-   * mes: lo demás no se mide en el tablero.
-   */
+  /** Los puntos que ofrece el filtro: todos los del canal. */
   puntosVenta: PuntoDelTablero[];
 }
 
@@ -579,8 +583,10 @@ export interface ResultadoInforme {
     fueraDelMes: number;
     sinProducto: number;
     sinPuntoVenta: number;
-    /** Solo Claro: ventas de un producto sin meta ese mes en ese punto. */
+    /** Ventas de un producto sin meta ese mes en ese punto: hoy ningún canal las omite. */
     sinMeta: number;
+    /** Solo Claro: ventas de un producto con «Cuenta ventas» apagado (y que no es del plan Belkin). */
+    noCuentan?: number;
     omitidasPorDia: number;
     diasCargados: string[];
     diasRespetados: string[];
@@ -762,7 +768,7 @@ export interface CumplimientoDiario {
   porPuntoVenta: FilaDia[];
   porMarca: FilaDia[];
   porProducto: FilaDia[];
-  /** Los puntos del filtro: en Claro, solo los que tienen meta ese mes. */
+  /** Los puntos que ofrece el filtro: todos los del canal. */
   puntosVenta: PuntoDelTablero[];
 }
 
@@ -1118,7 +1124,10 @@ const recurso = <T, P>(ruta: string) => ({
 });
 
 export type PuntoVentaPayload = Omit<PuntoVenta, 'ventasCount'>;
-export type ProductoPayload = Omit<Producto, 'ventasCount' | 'precioHoy' | 'preciosCount'>;
+export type ProductoPayload = Omit<
+  Producto,
+  'ventasCount' | 'precioHoy' | 'preciosCount' | 'delPlanBelkin'
+>;
 
 /**
  * Los precios por periodo de un canal: su CRUD y Excel, más la pregunta de

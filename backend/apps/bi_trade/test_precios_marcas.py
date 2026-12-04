@@ -87,7 +87,7 @@ def test_cada_venta_vale_el_precio_de_su_dia(blue):
         48_000,
     )
     assert editor.get('/api/bi-trade/ventas/resumen').json()['ingresos'] == 128_000
-    # El tablero de Claro solo cuenta lo que tiene meta ese mes en ese punto.
+    # Con meta, para que el tablero de Claro tenga contra qué medir.
     MetaComercial.objects.create(
         id_producto=producto, id_punto_venta=punto, fecha_meta=date(2026, 10, 1), meta_cantidad=1
     )

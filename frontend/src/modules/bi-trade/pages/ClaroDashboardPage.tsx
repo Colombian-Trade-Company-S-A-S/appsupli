@@ -72,7 +72,6 @@ export default function ClaroDashboardPage() {
   const consulta = { ...mes, ...filtros };
   const { data, isFetching, isLoading } = useAvanceMensual(consulta);
   const { data: opciones } = useOpciones();
-  // Los del mes que se mira: en Claro, solo los que tienen meta.
   const puntos = data?.puntosVenta ?? [];
 
   const exportar = useDescarga(

@@ -240,6 +240,27 @@ class ProductoSerializer(ModeloBiTrade):
         return codigo
 
 
+class ProductoClaroSerializer(ProductoSerializer):
+    """
+    El producto de Claro: además, si sus ventas entran al importar.
+
+    Va aparte porque los productos de los otros canales heredan los campos de
+    `ProductoSerializer` y no tienen ese check. `del_plan_belkin` dice si el
+    producto es del plan Recomiéndame Belkin, cuyas ventas entran siempre.
+    """
+
+    del_plan_belkin = serializers.SerializerMethodField()
+
+    class Meta(ProductoSerializer.Meta):
+        fields = (*ProductoSerializer.Meta.fields, 'cuenta_ventas', 'del_plan_belkin')
+
+    def get_del_plan_belkin(self, producto) -> bool:
+        # El listado lo trae anotado; el registro suelto lo pregunta.
+        if 'del_plan_belkin' in producto.__dict__:
+            return producto.del_plan_belkin
+        return ProductoBelkin.objects.filter(id_producto=producto.pk).exists()
+
+
 class VentaSerializer(ModeloBiTrade):
     nombre_producto = serializers.CharField(source='id_producto.nombre_producto', read_only=True)
     marca = serializers.CharField(source='id_producto.marca_id', read_only=True, default='')

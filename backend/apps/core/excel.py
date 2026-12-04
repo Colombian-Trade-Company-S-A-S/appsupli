@@ -249,7 +249,11 @@ def _leer_hoja(libro, columnas: list[Columna]) -> tuple[list[dict], list[dict]]:
         if celda:
             encabezados[str(celda).strip().lower()] = indice
 
-    faltantes = [c.nombre for c in columnas if c.nombre.lower() not in encabezados]
+    # Una columna opcional que no viene es como si viniera vacía: así un archivo de
+    # antes de que se agregara sigue sirviendo.
+    faltantes = [
+        c.nombre for c in columnas if c.obligatoria and c.nombre.lower() not in encabezados
+    ]
     if faltantes:
         raise ErrorDeFila(
             'Al archivo le faltan columnas: ' + ', '.join(faltantes) + '. '
@@ -266,7 +270,9 @@ def _leer_hoja(libro, columnas: list[Columna]) -> tuple[list[dict], list[dict]]:
         datos: dict = {}
         problemas: list[str] = []
         for columna in columnas:
-            indice = encabezados[columna.nombre.lower()]
+            indice = encabezados.get(columna.nombre.lower())
+            if indice is None:
+                continue
             valor = valores[indice] if indice < len(valores) else None
             try:
                 leido = _leer_celda(valor, columna)

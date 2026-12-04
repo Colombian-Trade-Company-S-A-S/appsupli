@@ -24,7 +24,9 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
+  Label,
   Spinner,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -46,11 +48,65 @@ import { useBiTradeMutation, useMarcas, useProductos } from '../hooks';
 
 const PRECIO_MAXIMO = 100_000_000;
 
+/**
+ * Solo Claro tiene «Cuenta ventas»: qué productos dejan entrar sus ventas al
+ * importar. Es un filtro al cargar, no al mostrar: lo ya cargado se queda.
+ */
+const conCuentaVentas = (canal: string) => canal === 'claro';
+
+/**
+ * El interruptor de «Cuenta ventas» en la tabla: se cambia ahí mismo, sin abrir
+ * el formulario, porque es lo que se revisa cada mes. Un producto del plan
+ * Belkin lo dice: sus ventas entran siempre, esté como esté.
+ */
+function InterruptorCuentaVentas({
+  producto,
+  puedeEditar,
+}: {
+  producto: Producto;
+  puedeEditar: boolean;
+}) {
+  const fuente = useFuente();
+  const recursos = fuente.recursos ?? biTradeApi;
+  const cambiar = useBiTradeMutation(
+    (cuentaVentas: boolean) => recursos.productos.update(producto.idProducto, { cuentaVentas }),
+    (actualizado) =>
+      actualizado.cuentaVentas
+        ? `«${producto.nombreProducto}» cuenta ventas`
+        : `«${producto.nombreProducto}» ya no carga ventas nuevas`,
+  );
+  const id = `cuenta-${producto.idProducto}`;
+  return (
+    <div className="flex items-center gap-2">
+      {puedeEditar ? (
+        <Switch
+          id={id}
+          size="sm"
+          checked={producto.cuentaVentas ?? true}
+          disabled={cambiar.isPending}
+          onCheckedChange={(valor) => cambiar.mutate(valor)}
+          aria-label={`Cuenta ventas: ${producto.nombreProducto}`}
+        />
+      ) : (
+        <Badge variant={producto.cuentaVentas ? 'secondary' : 'outline'}>
+          {producto.cuentaVentas ? 'Sí' : 'No'}
+        </Badge>
+      )}
+      {producto.delPlanBelkin && (
+        <span className="text-xs text-muted-foreground" title="Plan Recomiéndame Belkin">
+          Plan Belkin: entra siempre
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function ProductosPage() {
   const fuente = useFuente();
   // Sin permiso de edición, la tabla se ve pero sin crear, importar, editar ni borrar.
   const puedeEditar = usePuedeEditar('productos');
   const recursos = fuente.recursos ?? biTradeApi;
+  const cuentaVentas = conCuentaVentas(fuente.canal);
   const [buscar, setBuscar] = useState('');
   const { data: productos = [], isLoading } = useProductos({ search: buscar || undefined });
   const [editando, setEditando] = useState<Producto | null>(null);
@@ -154,6 +210,7 @@ export default function ProductosPage() {
                   <TableHead className="hidden md:table-cell">Puntaje</TableHead>
                 )}
                 <TableHead className="hidden md:table-cell">Ventas</TableHead>
+                {cuentaVentas && <TableHead>Cuenta ventas</TableHead>}
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>
@@ -200,6 +257,11 @@ export default function ProductosPage() {
                   <TableCell className="hidden tabular-nums md:table-cell">
                     {formatoNumero(producto.ventasCount)}
                   </TableCell>
+                  {cuentaVentas && (
+                    <TableCell>
+                      <InterruptorCuentaVentas producto={producto} puedeEditar={puedeEditar} />
+                    </TableCell>
+                  )}
                   {puedeEditar && (
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
@@ -246,6 +308,9 @@ export default function ProductosPage() {
 
       <p className="text-xs text-muted-foreground">
         {productos.length} producto{productos.length === 1 ? '' : 's'}
+        {cuentaVentas &&
+          ` · ${productos.filter((p) => p.cuentaVentas).length} cuentan ventas. Apagar el ` +
+            'interruptor deja por fuera las ventas nuevas al importar; lo ya cargado no cambia.'}
       </p>
 
       <ProductoDialog abierto={abierto} onOpenChange={setAbierto} producto={editando} />
@@ -310,6 +375,7 @@ function ProductoDialog({
   const recursos = fuente.recursos ?? biTradeApi;
   const [datos, setDatos] = useState<ProductoPayload>(VACIO);
   const catalogoHc = !!fuente.catalogoHc;
+  const cuentaVentas = conCuentaVentas(fuente.canal);
   const { data: marcas = [] } = useMarcas();
 
   const guardar = useBiTradeMutation(
@@ -335,12 +401,15 @@ function ProductoDialog({
             precioVentaClaro: producto.precioVentaClaro,
             precioVentaColtrade: producto.precioVentaColtrade,
             puntaje: producto.puntaje,
+            ...(cuentaVentas && { cuentaVentas: producto.cuentaVentas ?? true }),
           }
         : catalogoHc
           ? VACIO_HC
-          : VACIO,
+          : cuentaVentas
+            ? { ...VACIO, cuentaVentas: true }
+            : VACIO,
     );
-  }, [abierto, producto, catalogoHc]);
+  }, [abierto, producto, catalogoHc, cuentaVentas]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -494,6 +563,24 @@ function ProductoDialog({
                 />
                 <FieldDescription>Opcional.</FieldDescription>
               </Field>
+            )}
+
+            {cuentaVentas && (
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="prod-cuenta-ventas"
+                  checked={datos.cuentaVentas ?? true}
+                  onCheckedChange={(valor) => setDatos({ ...datos, cuentaVentas: valor })}
+                />
+                <Label htmlFor="prod-cuenta-ventas" className="flex flex-col items-start gap-0.5">
+                  Cuenta ventas
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {producto?.delPlanBelkin
+                      ? 'Es del plan Recomiéndame Belkin: sus ventas entran siempre.'
+                      : 'Apagado, sus ventas nuevas no entran al importar. Lo ya cargado no cambia.'}
+                  </span>
+                </Label>
+              </div>
             )}
           </FieldGroup>
         </form>
