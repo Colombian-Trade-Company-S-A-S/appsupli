@@ -322,6 +322,20 @@
   --chart-1: oklch(0.78 0.11 200);
 }
 
+/* ── El periodo de antes en una comparación ───────────────────────────────
+   «Este año contra el pasado» es énfasis, no dos categorías: lo de ahora va
+   en el color del canal (--chart-1) y lo de antes en este gris de contexto.
+   Validado contra el azul petróleo de Tmk: separación CVD ΔE 11,2 en claro y
+   27,6 en oscuro, visión normal 16,3 y 30, y 3:1 de contraste con la
+   tarjeta en los dos modos. No tiene croma a propósito: es el gris. */
+:root {
+  --chart-anterior: oklch(0.65 0.012 260);
+}
+
+.dark {
+  --chart-anterior: oklch(0.5 0.015 285);
+}
+
 /* ── Logo ──────────────────────────────────────────────────────────────────
    El degradado del logo es fijo: el brandbook no permite cambiarle el color,
    así que no sigue el tema como `text-brand-gradient`. */

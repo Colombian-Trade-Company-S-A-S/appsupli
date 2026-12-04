@@ -362,24 +362,29 @@ def analisis_y_variaciones(g: Guia, c):
     )
     g.h2('«Análisis de información»: un corte del mes visto de tres maneras')
     g.p(
-        'Eliges el <b>mes</b> con las flechas y el <b>corte</b>: del día X al día Y. Un mes que ya '
-        'pasó abre completo. El mes en curso abre hasta el último día con ventas cargadas, para '
-        'no comparar días que todavía no llegan contra días completos de antes.'
+        'Arriba eliges el <b>mes</b> con las flechas y el <b>corte</b>: del día X al día Y. Un mes '
+        'que ya pasó abre completo. El mes en curso abre hasta el último día con ventas cargadas, '
+        'para no comparar días que todavía no llegan contra días completos de antes. Debajo hay '
+        'tres pestañas, y cada una muestra su cifra principal en el nombre para saber a dónde '
+        'mirar sin abrirlas.'
     )
     g.tabla(
-        ['Bloque', 'Qué te dice'],
+        ['Pestaña', 'Qué te dice'],
         [
             ['<b>Contra la meta</b>',
-             'La meta del mes, lo vendido en el corte y su cumplimiento. <b>Se debería llevar</b> '
-             'es la meta repartida entre los días hábiles del mes, contando los del corte que ya '
-             'pasaron: un mes cerrado debería llevar la meta entera. <b>Diferencia</b> es lo '
-             'vendido menos lo que se debería llevar; en rojo, lo que falta. Debajo, cada punto '
-             'de venta con sus productos.'],
+             'La meta del mes, lo vendido en el corte y su cumplimiento, con una barra y una '
+             'rayita que marca dónde debería ir. <b>Se debería llevar</b> es la meta repartida '
+             'entre los días hábiles del mes, contando los del corte que ya pasaron: un mes '
+             'cerrado debería llevar la meta entera. <b>Diferencia</b> es lo vendido menos lo que '
+             'se debería llevar; en rojo, lo que falta. Debajo, cada punto de venta con sus '
+             'productos (clic en el punto para cerrarlo o abrirlo).'],
             ['<b>Contra el año pasado</b>',
-             'Los mismos días del mismo mes, un año antes: cuánto se vendió en cada año, la '
-             'diferencia, la variación en % y cuántos productos vendieron menos y cuántos más. '
-             'Hay una gráfica día por día, las barras por marca y por producto (los diez que más '
-             'venden) y las tablas por punto de venta y producto y por marca.'],
+             'Los mismos días del mismo mes, un año antes: lo de cada año, la diferencia, la '
+             'variación en % y cuántos productos vendieron más (↑) y menos (↓). La gráfica <b>Día '
+             'por día</b> pone las dos líneas juntas: este año en color y el pasado en gris. En el '
+             '<b>Desglose</b> eliges ver por punto de venta (clic para abrir sus productos), por '
+             'marca o por producto; cada fila trae dos barritas, gris lo de antes y en color lo '
+             'de ahora.'],
             ['<b>Contra el mes anterior</b>',
              'Lo mismo, contra los mismos días del mes anterior. Si el corte llega al 30 o al 31 '
              'y el mes anterior es más corto, se compara contra los días que tenga.'],
@@ -388,12 +393,21 @@ def analisis_y_variaciones(g: Guia, c):
     )
     g.h2('«Variaciones»: mes contra mes')
     g.p(
-        'Eliges un rango de meses (<b>Desde</b> y <b>Hasta</b>; al abrir, los últimos doce). La '
-        'gráfica muestra lo vendido cada mes, y las tablas —por punto de venta, por marca y por '
-        'producto— traen, por cada mes, lo vendido y su <b>Var</b>: cuánto cambió contra el mes '
-        'anterior. En verde lo que subió y en rojo lo que bajó. La raya quiere decir que el mes '
-        'anterior no tuvo ventas, así que no hay contra qué medir.'
+        'Eliges el rango con los botones (<b>6 meses</b>, <b>12 meses</b>, <b>Este año</b>, '
+        '<b>Año pasado</b>) o con <b>Desde</b> y <b>Hasta</b>; al abrir, los últimos doce. Arriba '
+        'están lo vendido en el rango, el promedio por mes, el mejor mes y cuánto cambió el '
+        'último mes cerrado.'
     )
+    g.vinetas([
+        '<b>Ventas por mes:</b> una columna por mes y, debajo de cada mes, cuánto cambió contra '
+        'el anterior: verde con ↑ si subió, rojo con ↓ si bajó.',
+        '<b>Mes a mes:</b> la tabla por punto de venta, por marca o por producto. Cada celda trae '
+        'lo vendido y, debajo, su variación. Pasa el cursor para ver la cifra exacta.',
+        'El <b>mes en curso</b> va más claro en la gráfica y marcado con * en la tabla, y dice '
+        '«en curso» en vez de una variación: todavía no cierra, así que compararlo contra un mes '
+        'completo diría que se cayó.',
+        'La raya (—) quiere decir que el mes anterior no tuvo ventas: no hay contra qué medir.',
+    ])
     g.consejo(
         'Solo en la app',
         'Estas dos hojas no salen en el enlace para compartir el tablero: quien las quiera ver '

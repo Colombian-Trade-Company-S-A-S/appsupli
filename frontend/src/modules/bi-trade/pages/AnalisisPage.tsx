@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { XIcon } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronRightIcon, XIcon } from 'lucide-react';
 import {
   Button,
   Card,
@@ -16,29 +17,43 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   ToggleGroup,
   ToggleGroupItem,
 } from '@/shared/components/ui';
-import { Encabezado, Kpi } from '@/shared/components/layout';
+import { Encabezado } from '@/shared/components/layout';
 import { cn } from '@/shared/lib/utils';
-import type { Comparacion, CortesAnalisis, FilaMeta, MedidaMeta } from '../api';
+import type {
+  AnalisisInformacion,
+  Comparacion,
+  CortesAnalisis,
+  FilaMeta,
+  MedidaMeta,
+} from '../api';
 import { useAnalisis, useOpciones, useProductos } from '../hooks';
 import { CampoSelect } from '../components/CampoSelect';
 import { HojasBi } from '../components/HojasBi';
-import { BadgeCumplimiento, BarraCumplimiento } from '../components/Cumplimiento';
+import { BarraCumplimiento } from '../components/Cumplimiento';
 import { SelectorMes, mesActual, nombreDelMes, type Mes } from '../components/SelectorMes';
 import {
-  BarrasComparacion,
+  DesgloseComparacion,
+  LineasPorDia,
   Diferencia,
-  GraficaPorDia,
+  FranjaCifras,
   MEDIDAS_ANALISIS,
-  TablaComparacion,
+  MedidorRitmo,
   Variacion,
   enMedida,
   formatear,
   formatearCorto,
   type MedidaAnalisis,
 } from '../components/Comparaciones';
+
+/** Las tres miradas de la hoja; la elegida queda en la URL (`?vista=`). */
+type Vista = 'meta' | 'anio' | 'mes';
 
 /** Los números de la meta en la medida que se mira. */
 const metaEn = (fila: MedidaMeta, medida: MedidaAnalisis) =>
@@ -58,23 +73,30 @@ const metaEn = (fila: MedidaMeta, medida: MedidaAnalisis) =>
         diferencia: fila.diferenciaCantidad,
       };
 
-/** `'2025-05-01'`, `'2025-05-31'` → «del 1 al 31 de mayo de 2025». */
+/** `'2025-05-01'`, `'2025-05-31'` → «1 al 31 de mayo de 2025». */
 const rangoEnTexto = (desde: string, hasta: string) => {
   const [anio, mes, dia1] = desde.split('-').map(Number);
   const dia2 = Number(hasta.slice(8, 10));
-  const dias = dia1 === dia2 ? `el ${dia1}` : `del ${dia1} al ${dia2}`;
+  const dias = dia1 === dia2 ? `${dia1}` : `${dia1} al ${dia2}`;
   return `${dias} de ${nombreDelMes({ anio, mes })}`;
 };
 
 /**
  * «Análisis de información», la hoja del Power BI de Tmk e Ecommerce.
  *
- * Un corte del mes —del día X al día Y— visto de tres maneras: contra la meta
- * (y lo que a esta altura se debería llevar), contra los mismos días del año
- * pasado y contra los mismos días del mes anterior. Los filtros de arriba
- * mandan en las tres.
+ * Un corte del mes —del día X al día Y— visto de tres maneras, cada una en su
+ * pestaña: contra la meta (y lo que a esta altura se debería llevar), contra
+ * los mismos días del año pasado y contra los mismos días del mes anterior.
+ * Los filtros de arriba mandan en las tres, y cada pestaña dice su cifra
+ * principal para saber a dónde mirar sin abrirlas.
  */
 export default function AnalisisPage() {
+  const [parametros, setParametros] = useSearchParams();
+  const vista = (
+    ['meta', 'anio', 'mes'].includes(parametros.get('vista') ?? '')
+      ? parametros.get('vista')
+      : 'meta'
+  ) as Vista;
   const [mes, setMes] = useState<Mes>(mesActual);
   const [dias, setDias] = useState<{ desde?: number; hasta?: number }>({});
   const [cortes, setCortes] = useState<CortesAnalisis>({});
@@ -96,6 +118,20 @@ export default function AnalisisPage() {
     label: String(i + 1),
   }));
   const hayCortes = Object.values(cortes).some(Boolean) || !!dias.desde || !!dias.hasta;
+  const recargando = isFetching && !isLoading;
+
+  const etiquetas = {
+    anio: {
+      etiquetaActual: periodo ? String(periodo.anio) : 'Este año',
+      etiquetaAnterior: periodo ? String(periodo.anio - 1) : 'Año pasado',
+    },
+    mes: {
+      etiquetaActual: periodo ? nombreCorto(periodo.mes) : 'Este mes',
+      etiquetaAnterior: periodo
+        ? nombreCorto(periodo.mes === 1 ? 12 : periodo.mes - 1)
+        : 'Mes anterior',
+    },
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -103,207 +139,323 @@ export default function AnalisisPage() {
         titulo="Análisis de información"
         descripcion={
           periodo
-            ? `Ventas ${rangoEnTexto(periodo.desde, periodo.hasta)} contra la meta, el año pasado y el mes anterior.`
+            ? `Ventas del ${rangoEnTexto(periodo.desde, periodo.hasta)} contra la meta, el año pasado y el mes anterior.`
             : 'Un corte del mes contra la meta, el año pasado y el mes anterior.'
         }
       />
 
       <HojasBi />
 
+      {/* Los filtros, arriba de todo lo que acotan: el periodo y la medida en
+          la primera fila, los cortes en la segunda. */}
       <Card className="py-4">
-        <CardContent className="flex flex-wrap items-end gap-3">
-          <SelectorMes
-            valor={mes}
-            onChange={(nuevo) => {
-              setMes(nuevo);
-              // Cada mes abre con su corte de siempre: completo, o hasta el último día cargado.
-              setDias({});
-            }}
-          />
-          <CampoSelect
-            id="analisis-desde"
-            label="Del día"
-            placeholder=""
-            incluirTodas={false}
-            className="w-24"
-            value={String(dias.desde ?? periodo?.diaDesde ?? 1)}
-            onChange={(v) => setDias({ ...dias, desde: Number(v) || undefined })}
-            opciones={opcionesDia}
-          />
-          <CampoSelect
-            id="analisis-hasta"
-            label="Al día"
-            placeholder=""
-            incluirTodas={false}
-            className="w-24"
-            value={String(dias.hasta ?? periodo?.diaHasta ?? '')}
-            onChange={(v) => setDias({ ...dias, hasta: Number(v) || undefined })}
-            opciones={opcionesDia}
-          />
-          <CampoSelect
-            id="analisis-pdv"
-            label="Punto de venta"
-            placeholder="Todos los puntos"
-            value={cortes.id_punto_venta ?? ''}
-            onChange={(v) => setCortes({ ...cortes, id_punto_venta: v })}
-            opciones={(data?.puntosVenta ?? []).map((p) => ({
-              value: p.idPuntoVenta,
-              label: p.nombrePdv,
-            }))}
-          />
-          <CampoSelect
-            id="analisis-marca"
-            label="Marca"
-            placeholder="Todas las marcas"
-            value={cortes.marca ?? ''}
-            onChange={(v) => setCortes({ ...cortes, marca: v, id_producto: '' })}
-            opciones={(opciones?.marcas ?? []).map((m) => ({ value: m, label: m }))}
-          />
-          <CampoSelect
-            id="analisis-producto"
-            label="Producto"
-            placeholder="Todos los productos"
-            value={cortes.id_producto ?? ''}
-            onChange={(v) => setCortes({ ...cortes, id_producto: v })}
-            opciones={productos
-              .filter((p) => !cortes.marca || p.marca === cortes.marca)
-              .map((p) => ({ value: p.idProducto, label: p.nombreProducto }))}
-          />
-          <Button
-            variant="ghost"
-            disabled={!hayCortes}
-            onClick={() => {
-              setCortes({});
-              setDias({});
-            }}
-          >
-            <XIcon data-icon="inline-start" />
-            Limpiar
-          </Button>
-          <div className="ml-auto flex items-center gap-2">
-            {isFetching && <Spinner className="text-muted-foreground" />}
-            <ToggleGroup
-              value={[medida]}
-              onValueChange={(v) => setMedida((v[0] as MedidaAnalisis) ?? 'dinero')}
-              variant="outline"
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+            <SelectorMes
+              valor={mes}
+              onChange={(nuevo) => {
+                setMes(nuevo);
+                // Cada mes abre con su corte de siempre: completo, o hasta el último día cargado.
+                setDias({});
+              }}
+            />
+            <div className="flex items-end gap-1.5">
+              <CampoSelect
+                id="analisis-desde"
+                label="Del día"
+                placeholder=""
+                incluirTodas={false}
+                className="w-20"
+                value={String(dias.desde ?? periodo?.diaDesde ?? 1)}
+                onChange={(v) => setDias({ ...dias, desde: Number(v) || undefined })}
+                opciones={opcionesDia}
+              />
+              <span className="pb-2 text-sm text-muted-foreground">al</span>
+              <CampoSelect
+                id="analisis-hasta"
+                label="Al día"
+                placeholder=""
+                incluirTodas={false}
+                className="w-20"
+                value={String(dias.hasta ?? periodo?.diaHasta ?? '')}
+                onChange={(v) => setDias({ ...dias, hasta: Number(v) || undefined })}
+                opciones={opcionesDia}
+              />
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              {isFetching && <Spinner className="text-muted-foreground" />}
+              <ToggleGroup
+                value={[medida]}
+                onValueChange={(v) => setMedida((v[0] as MedidaAnalisis) ?? 'dinero')}
+                variant="outline"
+              >
+                {MEDIDAS_ANALISIS.map((opcion) => (
+                  <ToggleGroupItem key={opcion.value} value={opcion.value}>
+                    {opcion.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t pt-4">
+            <CampoSelect
+              id="analisis-pdv"
+              label="Punto de venta"
+              placeholder="Todos"
+              className="w-40"
+              value={cortes.id_punto_venta ?? ''}
+              onChange={(v) => setCortes({ ...cortes, id_punto_venta: v })}
+              opciones={(data?.puntosVenta ?? []).map((p) => ({
+                value: p.idPuntoVenta,
+                label: p.nombrePdv,
+              }))}
+            />
+            <CampoSelect
+              id="analisis-marca"
+              label="Marca"
+              placeholder="Todas"
+              className="w-40"
+              value={cortes.marca ?? ''}
+              onChange={(v) => setCortes({ ...cortes, marca: v, id_producto: '' })}
+              opciones={(opciones?.marcas ?? []).map((m) => ({ value: m, label: m }))}
+            />
+            <CampoSelect
+              id="analisis-producto"
+              label="Producto"
+              placeholder="Todos"
+              className="min-w-48 flex-1"
+              value={cortes.id_producto ?? ''}
+              onChange={(v) => setCortes({ ...cortes, id_producto: v })}
+              opciones={productos
+                .filter((p) => !cortes.marca || p.marca === cortes.marca)
+                .map((p) => ({ value: p.idProducto, label: p.nombreProducto }))}
+            />
+            <Button
+              variant="ghost"
+              disabled={!hayCortes}
+              onClick={() => {
+                setCortes({});
+                setDias({});
+              }}
             >
-              {MEDIDAS_ANALISIS.map((opcion) => (
-                <ToggleGroupItem key={opcion.value} value={opcion.value}>
-                  {opcion.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              <XIcon data-icon="inline-start" />
+              Limpiar
+            </Button>
           </div>
         </CardContent>
       </Card>
 
-      <Seccion
-        titulo="Contra la meta"
-        descripcion={
-          periodo
-            ? `Lo que se debería llevar es la meta del mes por los ${periodo.habilesCorridos} de ${periodo.habilesDelMes} días hábiles del corte que ya pasaron.`
-            : undefined
+      <Tabs
+        value={vista}
+        onValueChange={(v) =>
+          setParametros(
+            (actuales) => {
+              actuales.set('vista', String(v));
+              return actuales;
+            },
+            { replace: true },
+          )
         }
+        className="gap-4"
       >
-        <SeccionMeta
-          totales={data?.contraMeta.totales}
-          filas={data?.contraMeta.porPuntoVenta ?? []}
-          medida={medida}
-          cargando={isLoading}
-          habiles={periodo ? `${periodo.habilesCorridos} de ${periodo.habilesDelMes}` : ''}
-        />
-      </Seccion>
+        <TabsList className="h-auto w-full sm:w-fit">
+          <TabsTrigger value="meta" className="gap-2 px-3 py-1.5">
+            Contra la meta
+            {data && (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {metaEn(data.contraMeta.totales, medida).cumplimiento}%
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="anio" className="gap-2 px-3 py-1.5">
+            Contra el año pasado
+            {data && (
+              <Variacion
+                valor={enMedida(data.contraAnioPasado.totales, medida).variacion}
+                className="text-xs"
+              />
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="mes" className="gap-2 px-3 py-1.5">
+            Contra el mes anterior
+            {data && (
+              <Variacion
+                valor={enMedida(data.contraMesAnterior.totales, medida).variacion}
+                className="text-xs"
+              />
+            )}
+          </TabsTrigger>
+        </TabsList>
 
-      <Seccion
-        titulo="Contra el año pasado"
-        descripcion={
-          periodo && data?.contraAnioPasado.periodo
-            ? `${rangoEnTexto(periodo.desde, periodo.hasta)} contra ${rangoEnTexto(data.contraAnioPasado.periodo.desde, data.contraAnioPasado.periodo.hasta)}.`
-            : undefined
-        }
-      >
-        <SeccionComparacion
-          datos={data?.contraAnioPasado}
-          medida={medida}
-          cargando={isLoading}
-          etiquetaActual={periodo ? String(periodo.anio) : 'Este año'}
-          etiquetaAnterior={periodo ? String(periodo.anio - 1) : 'Año pasado'}
-          sinPeriodo="El año pasado no tiene esos días."
-        />
-      </Seccion>
-
-      <Seccion
-        titulo="Contra el mes anterior"
-        descripcion={
-          periodo && data?.contraMesAnterior.periodo
-            ? `${rangoEnTexto(periodo.desde, periodo.hasta)} contra ${rangoEnTexto(data.contraMesAnterior.periodo.desde, data.contraMesAnterior.periodo.hasta)}.`
-            : undefined
-        }
-      >
-        <SeccionComparacion
-          datos={data?.contraMesAnterior}
-          medida={medida}
-          cargando={isLoading}
-          etiquetaActual="Este mes"
-          etiquetaAnterior="Mes anterior"
-          sinPeriodo="El mes anterior no tiene esos días: es más corto."
-        />
-      </Seccion>
+        <div className={cn('transition-opacity', recargando && 'opacity-60')}>
+          <TabsContent value="meta" className="flex flex-col gap-4">
+            <VistaMeta datos={data} medida={medida} cargando={isLoading} />
+          </TabsContent>
+          <TabsContent value="anio" className="flex flex-col gap-4">
+            <VistaComparacion
+              datos={data?.contraAnioPasado}
+              periodo={periodo}
+              medida={medida}
+              cargando={isLoading}
+              sinPeriodo="El año pasado no tiene esos días."
+              {...etiquetas.anio}
+            />
+          </TabsContent>
+          <TabsContent value="mes" className="flex flex-col gap-4">
+            <VistaComparacion
+              datos={data?.contraMesAnterior}
+              periodo={periodo}
+              medida={medida}
+              cargando={isLoading}
+              sinPeriodo="El mes anterior no tiene esos días: es más corto."
+              {...etiquetas.mes}
+            />
+          </TabsContent>
+        </div>
+      </Tabs>
     </div>
   );
 }
 
-/** Un bloque de la hoja, con su título: las franjas rojas del Power BI. */
-function Seccion({
-  titulo,
-  descripcion,
-  children,
+const MESES_CORTOS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
+const nombreCorto = (mes: number) => MESES_CORTOS[mes - 1];
+
+/** Una línea que dice qué se está comparando con qué. */
+function Contexto({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-muted-foreground">{children}</p>;
+}
+
+// ── Contra la meta ─────────────────────────────────────────────────────────
+
+function VistaMeta({
+  datos,
+  medida,
+  cargando,
 }: {
-  titulo: string;
-  descripcion?: string;
-  children: ReactNode;
+  datos?: AnalisisInformacion;
+  medida: MedidaAnalisis;
+  cargando: boolean;
 }) {
+  const periodo = datos?.periodo;
+  const t = datos ? metaEn(datos.contraMeta.totales, medida) : null;
+  const esperado = periodo?.habilesDelMes
+    ? Math.round((periodo.habilesCorridos * 1000) / periodo.habilesDelMes) / 10
+    : 0;
+
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1 border-l-4 border-primary pl-3">
-        <h2 className="text-lg font-semibold tracking-tight">{titulo}</h2>
-        {descripcion && <p className="text-sm text-muted-foreground">{descripcion}</p>}
-      </div>
-      {children}
-    </section>
+    <>
+      {periodo && (
+        <Contexto>
+          Del {rangoEnTexto(periodo.desde, periodo.hasta)}. Lo que se debería llevar es la meta del
+          mes por los {periodo.habilesCorridos} de {periodo.habilesDelMes} días hábiles del corte
+          que ya pasaron.
+        </Contexto>
+      )}
+      <FranjaCifras
+        cargando={cargando}
+        cifras={[
+          {
+            label: 'Meta del mes',
+            value: t ? formatearCorto(t.meta, medida) : '—',
+            hint: t ? formatear(t.meta, medida) : undefined,
+          },
+          {
+            label: 'Ventas',
+            value: t ? formatearCorto(t.ventas, medida) : '—',
+            hint: t ? formatear(t.ventas, medida) : undefined,
+          },
+          {
+            label: 'Cumplimiento',
+            value: t ? `${t.cumplimiento}%` : '—',
+            children: t ? <MedidorRitmo porcentaje={t.cumplimiento} esperado={esperado} /> : null,
+            hint: `La rayita: debería ir en ${esperado}%`,
+          },
+          {
+            label: 'Se debería llevar',
+            value: t ? formatearCorto(t.deberia, medida) : '—',
+            hint: t ? formatear(t.deberia, medida) : undefined,
+          },
+          {
+            label: 'Diferencia',
+            value: t ? <Diferencia valor={t.diferencia} medida={medida} corto /> : '—',
+            hint: t
+              ? t.diferencia < 0
+                ? 'Falta para ir al día'
+                : 'Adelante de lo esperado'
+              : undefined,
+          },
+        ]}
+      />
+      <TablaMeta
+        filas={datos?.contraMeta.porPuntoVenta ?? []}
+        totales={datos?.contraMeta.totales}
+        medida={medida}
+        cargando={cargando}
+      />
+    </>
   );
 }
 
-function SeccionMeta({
-  totales,
+function TablaMeta({
   filas,
+  totales,
   medida,
   cargando,
-  habiles,
 }: {
-  totales?: MedidaMeta;
   filas: (FilaMeta & { productos: FilaMeta[] })[];
+  totales?: MedidaMeta;
   medida: MedidaAnalisis;
   cargando: boolean;
-  habiles: string;
 }) {
-  const t = totales ? metaEn(totales, medida) : null;
+  // Abiertos de entrada: Tmk tiene dos puntos y lo que importa son sus productos.
+  const [cerrados, setCerrados] = useState<Set<string>>(new Set());
+  const alternar = (clave: string) =>
+    setCerrados((previos) => {
+      const siguientes = new Set(previos);
+      if (siguientes.has(clave)) siguientes.delete(clave);
+      else siguientes.add(clave);
+      return siguientes;
+    });
 
   const celdas = (fila: MedidaMeta) => {
     const m = metaEn(fila, medida);
     return (
       <>
-        <TableCell className="text-right tabular-nums">
+        <TableCell className="text-right text-muted-foreground tabular-nums">
           {m.meta ? formatear(m.meta, medida) : '—'}
         </TableCell>
-        <TableCell className="text-right tabular-nums">{formatear(m.ventas, medida)}</TableCell>
-        <TableCell className="text-right">
-          {m.meta ? <BadgeCumplimiento porcentaje={m.cumplimiento} /> : '—'}
+        <TableCell className="text-right font-medium tabular-nums">
+          {formatear(m.ventas, medida)}
         </TableCell>
-        <TableCell className="text-right tabular-nums">
+        <TableCell className="w-40">
+          {m.meta ? (
+            <div className="flex items-center gap-2">
+              <BarraCumplimiento porcentaje={m.cumplimiento} className="h-1.5" />
+              <span className="w-12 shrink-0 text-right text-xs tabular-nums">
+                {m.cumplimiento}%
+              </span>
+            </div>
+          ) : (
+            <span className="block text-right text-xs text-muted-foreground">Sin meta</span>
+          )}
+        </TableCell>
+        <TableCell className="hidden text-right text-muted-foreground tabular-nums lg:table-cell">
           {m.meta ? formatear(m.deberia, medida) : '—'}
         </TableCell>
-        <TableCell className="text-right">
+        <TableCell className="text-right tabular-nums">
           <Diferencia valor={m.diferencia} medida={medida} />
         </TableCell>
       </>
@@ -311,119 +463,101 @@ function SeccionMeta({
   };
 
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi
-          label="Meta"
-          cargando={cargando}
-          value={t ? formatearCorto(t.meta, medida) : '—'}
-          hint={t ? formatear(t.meta, medida) : undefined}
-        />
-        <Kpi
-          label="Ventas"
-          cargando={cargando}
-          value={t ? formatearCorto(t.ventas, medida) : '—'}
-          hint={t ? formatear(t.ventas, medida) : undefined}
-        />
-        <Kpi
-          label="Cumplimiento"
-          cargando={cargando}
-          value={t ? `${t.cumplimiento}%` : '—'}
-          hint="Ventas contra la meta del mes"
-        >
-          <BarraCumplimiento porcentaje={t?.cumplimiento ?? 0} />
-        </Kpi>
-        <Kpi
-          label="Se debería llevar"
-          cargando={cargando}
-          value={t ? formatearCorto(t.deberia, medida) : '—'}
-          hint={habiles ? `${habiles} días hábiles` : undefined}
-        />
-        <Kpi
-          label="Diferencia"
-          cargando={cargando}
-          value={
-            t ? (
-              <span className={cn(t.diferencia < 0 ? 'text-destructive' : 'text-success')}>
-                {t.diferencia > 0 ? '+' : ''}
-                {formatearCorto(t.diferencia, medida)}
-              </span>
-            ) : (
-              '—'
-            )
-          }
-          hint="Ventas menos lo que se debería llevar"
-        />
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Por punto de venta y producto</CardTitle>
-          <CardDescription>
-            Cada punto de venta con sus productos: los que tienen meta y los que vendieron sin
-            tenerla.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {cargando ? (
-            <Skeleton className="h-48 w-full" />
-          ) : !filas.length ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Sin meta ni ventas en el corte.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Punto de venta / producto</TableHead>
-                  <TableHead className="text-right">Meta</TableHead>
-                  <TableHead className="text-right">Ventas</TableHead>
-                  <TableHead className="text-right">Cumplimiento</TableHead>
-                  <TableHead className="text-right">Se debería llevar</TableHead>
-                  <TableHead className="text-right">Diferencia</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filas.map((fila) => (
+    <Card>
+      <CardHeader>
+        <CardTitle>Por punto de venta y producto</CardTitle>
+        <CardDescription>
+          Los productos con meta y los que vendieron sin tenerla. Haz clic en un punto de venta para
+          cerrarlo o abrirlo.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {cargando ? (
+          <Skeleton className="h-56 w-full" />
+        ) : !filas.length ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Sin meta ni ventas en el corte.
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Punto de venta / producto</TableHead>
+                <TableHead className="text-right">Meta</TableHead>
+                <TableHead className="text-right">Ventas</TableHead>
+                <TableHead className="text-right">Cumplimiento</TableHead>
+                <TableHead className="hidden text-right lg:table-cell">Se debería llevar</TableHead>
+                <TableHead className="text-right">Diferencia</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filas.map((fila) => {
+                const abierto = !cerrados.has(fila.key);
+                return (
                   <Fragment key={fila.key}>
-                    <TableRow className="bg-muted/40 font-medium">
-                      <TableCell>{fila.label}</TableCell>
+                    <TableRow
+                      className="cursor-pointer font-medium"
+                      onClick={() => alternar(fila.key)}
+                    >
+                      <TableCell>
+                        <span className="flex items-center gap-1.5">
+                          <ChevronRightIcon
+                            className={cn(
+                              'size-4 shrink-0 text-muted-foreground transition-transform',
+                              abierto && 'rotate-90',
+                            )}
+                            aria-hidden
+                          />
+                          {fila.label}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {fila.productos.length} productos
+                          </span>
+                        </span>
+                      </TableCell>
                       {celdas(fila)}
                     </TableRow>
-                    {fila.productos.map((producto) => (
-                      <TableRow key={`${fila.key}-${producto.key}`}>
-                        <TableCell className="max-w-72 truncate pl-6" title={producto.label}>
-                          {producto.label}
-                          {producto.marca && (
-                            <span className="ml-1.5 text-xs text-muted-foreground">
-                              {producto.marca}
+                    {abierto &&
+                      fila.productos.map((producto) => (
+                        <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
+                          <TableCell className="max-w-72 pl-9">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate" title={producto.label}>
+                                {producto.label}
+                              </span>
+                              {producto.marca && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {producto.marca}
+                                </span>
+                              )}
                             </span>
-                          )}
-                        </TableCell>
-                        {celdas(producto)}
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                          {celdas(producto)}
+                        </TableRow>
+                      ))}
                   </Fragment>
-                ))}
-              </TableBody>
-              {totales && (
-                <TableFooter>
-                  <TableRow>
-                    <TableCell>Total</TableCell>
-                    {celdas(totales)}
-                  </TableRow>
-                </TableFooter>
-              )}
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-    </>
+                );
+              })}
+            </TableBody>
+            {totales && (
+              <TableFooter>
+                <TableRow>
+                  <TableCell>Total</TableCell>
+                  {celdas(totales)}
+                </TableRow>
+              </TableFooter>
+            )}
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
-function SeccionComparacion({
+// ── Contra el año pasado / el mes anterior ─────────────────────────────────
+
+function VistaComparacion({
   datos,
+  periodo,
   medida,
   cargando,
   etiquetaActual,
@@ -431,6 +565,7 @@ function SeccionComparacion({
   sinPeriodo,
 }: {
   datos?: Comparacion;
+  periodo?: AnalisisInformacion['periodo'];
   medida: MedidaAnalisis;
   cargando: boolean;
   etiquetaActual: string;
@@ -451,35 +586,50 @@ function SeccionComparacion({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi
-          label={etiquetaActual}
-          cargando={cargando}
-          value={t ? formatearCorto(t.actual, medida) : '—'}
-          hint={t ? formatear(t.actual, medida) : undefined}
-        />
-        <Kpi
-          label={etiquetaAnterior}
-          cargando={cargando}
-          value={t ? formatearCorto(t.anterior, medida) : '—'}
-          hint={t ? formatear(t.anterior, medida) : undefined}
-        />
-        <Kpi
-          label="Diferencia"
-          cargando={cargando}
-          value={t ? <Diferencia valor={t.diferencia} medida={medida} /> : '—'}
-        />
-        <Kpi
-          label="Variación"
-          cargando={cargando}
-          value={t ? <Variacion valor={t.variacion} /> : '—'}
-          hint={
-            datos
-              ? `${datos.totales.productosAbajo} productos vendieron menos · ${datos.totales.productosArriba} más`
-              : undefined
-          }
-        />
-      </div>
+      {periodo && datos?.periodo && (
+        <Contexto>
+          Del {rangoEnTexto(periodo.desde, periodo.hasta)} contra el{' '}
+          {rangoEnTexto(datos.periodo.desde, datos.periodo.hasta)}: los mismos días.
+        </Contexto>
+      )}
+      <FranjaCifras
+        cargando={cargando}
+        cifras={[
+          {
+            label: etiquetaActual,
+            value: t ? formatearCorto(t.actual, medida) : '—',
+            hint: t ? formatear(t.actual, medida) : undefined,
+          },
+          {
+            label: etiquetaAnterior,
+            value: t ? formatearCorto(t.anterior, medida) : '—',
+            hint: t ? formatear(t.anterior, medida) : undefined,
+          },
+          {
+            label: 'Diferencia',
+            value: t ? <Diferencia valor={t.diferencia} medida={medida} corto /> : '—',
+            hint: t ? formatear(t.diferencia, medida) : undefined,
+          },
+          {
+            label: 'Variación',
+            value: t ? <Variacion valor={t.variacion} /> : '—',
+            hint:
+              t?.variacion === null ? `Sin ventas en ${etiquetaAnterior.toLowerCase()}` : undefined,
+          },
+          {
+            label: 'Productos',
+            value: datos ? (
+              <span className="flex items-baseline gap-3">
+                <span className="text-success">↑ {datos.totales.productosArriba}</span>
+                <span className="text-destructive">↓ {datos.totales.productosAbajo}</span>
+              </span>
+            ) : (
+              '—'
+            ),
+            hint: 'Vendieron más · vendieron menos',
+          },
+        ]}
+      />
 
       <Card>
         <CardHeader>
@@ -490,60 +640,14 @@ function SeccionComparacion({
         </CardHeader>
         <CardContent>
           {cargando || !datos ? (
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-72 w-full" />
           ) : (
-            <GraficaPorDia dias={datos.porDia} medida={medida} {...etiquetas} />
+            <LineasPorDia dias={datos.porDia} medida={medida} {...etiquetas} />
           )}
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Por marca</CardTitle>
-            <CardDescription>Qué marcas venden más o menos que antes.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {cargando || !datos ? (
-              <Skeleton className="h-48 w-full" />
-            ) : (
-              <BarrasComparacion filas={datos.porMarca} medida={medida} {...etiquetas} />
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Por producto</CardTitle>
-            <CardDescription>Los diez que más venden, en un periodo o en el otro.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {cargando || !datos ? (
-              <Skeleton className="h-48 w-full" />
-            ) : (
-              <BarrasComparacion filas={datos.porProducto} medida={medida} {...etiquetas} />
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <TablaComparacion
-        titulo="Por punto de venta y producto"
-        encabezado="Punto de venta / producto"
-        filas={datos?.porPuntoVenta ?? []}
-        totales={datos?.totales}
-        medida={medida}
-        cargando={cargando}
-        {...etiquetas}
-      />
-      <TablaComparacion
-        titulo="Por marca"
-        encabezado="Marca"
-        filas={datos?.porMarca ?? []}
-        totales={datos?.totales}
-        medida={medida}
-        cargando={cargando}
-        {...etiquetas}
-      />
+      <DesgloseComparacion datos={datos} medida={medida} cargando={cargando} {...etiquetas} />
     </>
   );
 }
