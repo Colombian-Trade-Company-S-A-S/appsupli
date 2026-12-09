@@ -201,6 +201,8 @@ def avance_del_mes(g: Guia, c):
     if c['con_concurso']:
         hojas.append('«Concurso de tickets»')
     hojas += ['«Análisis de información»', '«Variaciones»']
+    if c['clave'] == 'hc':
+        hojas.append('«Comparativo Sell Out»')
     g.p(
         'Es la primera hoja del informe y responde una pregunta: <b>¿vamos a llegar a la meta '
         f'este mes?</b> Arriba están las pestañas: {", ".join(hojas[:-1])} y {hojas[-1]}.'
@@ -422,6 +424,52 @@ def analisis_y_variaciones(g: Guia, c):
         'Estas dos hojas no salen en el enlace para compartir el tablero: quien las quiera ver '
         'necesita entrar con su usuario.',
     )
+
+
+def comparativo_sell_out(g: Guia, c):
+    g.h1('«Comparativo Sell Out»')
+    g.p(
+        'La hoja que estaba en el Power BI de Homecenter, ahora en la app, al lado de '
+        '«Variaciones». Pone <b>cada año contra el anterior</b>. Arriba eliges si mirar en '
+        '<b>Dinero</b> o en <b>Unidades</b> y acotas con los botones de <b>Meses</b> (puedes '
+        'marcar varios; sin ninguno, el año entero) y con regional, materiales, punto de venta, '
+        'marca y producto: los filtros mandan en toda la hoja.'
+    )
+    g.tabla(
+        ['Parte', 'Qué te dice'],
+        [
+            ['<b>Las cifras de arriba</b>',
+             'Lo vendido en el último año, cuánto cambió contra el anterior, cuántos puntos de '
+             'venta crecieron (de los que vendieron el año anterior) y la marca que más vendió, '
+             'con su parte del total.'],
+            ['<b>Por punto de venta</b>',
+             'Una fila por tienda y una columna por año. Cada celda trae lo vendido y, debajo, su '
+             'variación contra el año anterior: verde con ↑ si subió, rojo con ↓ si bajó. Van de '
+             'mayor a menor venta del último año; «Ver los…» muestra todas.'],
+            ['<b>Por mes</b>',
+             'Lo mismo, una fila por mes. Haz clic en un mes para abrirlo en sus <b>semanas</b>: '
+             'arrancan el lunes, como en el Power BI, y el día 1 siempre está en la semana 1.'],
+            ['<b>Participación</b>',
+             'Qué marcas y qué productos vendieron más en un año, con su cifra, su parte del '
+             'total y una barra contra el primero de la lista. Con los botones de arriba a la '
+             'derecha cambias el año. Reemplaza la dona y las barras del Power BI: con diez '
+             'marcas, una lista se lee mejor.'],
+        ],
+        [1.1, 3],
+    )
+    g.consejo(
+        'El año en curso se compara hasta el mismo día',
+        'El año que todavía no cierra (marcado con *) no se compara contra el año anterior '
+        'completo, sino hasta el mismo día: si lo último cargado es del 8 de diciembre, contra el '
+        'año anterior hasta el 8 de diciembre. Si no, diría que se vende menos de lo que se vende. '
+        'Con el mes y la semana en curso pasa igual. Pasa el cursor sobre una celda para ver la '
+        'cifra exacta y contra cuánto se compara.',
+    )
+    g.vinetas([
+        'La raya (—) quiere decir que el año anterior no tuvo ventas: no hay contra qué medir.',
+        'Se ven hasta los últimos cinco años con ventas.',
+        'Igual que las otras dos hojas, no sale en el enlace para compartir el tablero.',
+    ])
 
 
 def concurso(g: Guia, c):
@@ -1176,8 +1224,10 @@ def guia_canal(c) -> bytes:
     ]
     if c['con_concurso']:
         secciones.append('«Concurso de tickets»')
-    secciones += ['«Análisis de información» y «Variaciones»',
-                  'Cómo se mantiene al día la información', 'Productos y precios',
+    secciones.append('«Análisis de información» y «Variaciones»')
+    if c['clave'] == 'hc':
+        secciones.append('«Comparativo Sell Out»')
+    secciones += ['Cómo se mantiene al día la información', 'Productos y precios',
                   'Puntos de venta', 'Metas', 'Ventas e inventario', 'Compartir el tablero',
                   'Rutina recomendada', 'Preguntas frecuentes']
     g.indice(secciones)
@@ -1190,6 +1240,8 @@ def guia_canal(c) -> bytes:
     if c['con_concurso']:
         concurso(g, c)
     analisis_y_variaciones(g, c)
+    if c['clave'] == 'hc':
+        comparativo_sell_out(g, c)
     como_se_actualiza(g, c)
     productos(g, c)
     puntos_de_venta(g, c)

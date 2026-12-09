@@ -17,6 +17,7 @@ import {
   type FiltrosDashboard,
   type FiltrosPartners,
   type FiltrosVariaciones,
+  type FiltrosComparativo,
   type AsesorApple,
   type CategoriaBelkin,
   type ProductoBelkin,
@@ -58,6 +59,7 @@ export const biTradeKeys = {
     ['bi-trade', 'cumplimiento-diario', filtros] as const,
   analisis: (filtros: FiltrosAnalisis) => ['bi-trade', 'analisis', filtros] as const,
   variaciones: (filtros: FiltrosVariaciones) => ['bi-trade', 'variaciones', filtros] as const,
+  comparativo: (filtros: FiltrosComparativo) => ['bi-trade', 'comparativo', filtros] as const,
   partnersOpciones: () => ['bi-trade', 'partners', 'opciones'] as const,
   partnersRegistros: (filtros: Record<string, unknown>) =>
     ['bi-trade', 'partners', 'registros', filtros] as const,
@@ -342,6 +344,17 @@ export function useAnalisis(filtros: FiltrosAnalisis) {
     queryKey: llave(fuente, biTradeKeys.analisis(filtros)),
     queryFn: () => fuente.analisis!(filtros),
     enabled: !!fuente.analisis,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/** La hoja «Comparativo Sell Out». Por ahora solo la trae la fuente de Homecenter. */
+export function useComparativo(filtros: FiltrosComparativo) {
+  const fuente = useFuente();
+  return useQuery({
+    queryKey: llave(fuente, biTradeKeys.comparativo(filtros)),
+    queryFn: () => fuente.comparativo!(filtros),
+    enabled: !!fuente.comparativo,
     placeholderData: (anterior) => anterior,
   });
 }

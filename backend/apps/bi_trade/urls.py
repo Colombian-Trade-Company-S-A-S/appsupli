@@ -13,7 +13,7 @@ from . import (
     views_precios,
     views_tmk,
 )
-from .analisis import vista_analisis, vista_variaciones
+from .analisis import vista_analisis, vista_comparativo, vista_variaciones
 from .canales import CLARO, FALABELLA, HC, TMK
 
 app_name = 'bi_trade'
@@ -215,6 +215,8 @@ urlpatterns = [
     path('variaciones', vista_variaciones(CLARO), name='variaciones'),
     path('hc/analisis', vista_analisis(HC), name='hc-analisis'),
     path('hc/variaciones', vista_variaciones(HC), name='hc-variaciones'),
+    # «Comparativo Sell Out»: año contra año, como el Power BI de Homecenter.
+    path('hc/comparativo', vista_comparativo(HC), name='hc-comparativo'),
     path('falabella/analisis', vista_analisis(FALABELLA), name='falabella-analisis'),
     path('falabella/variaciones', vista_variaciones(FALABELLA), name='falabella-variaciones'),
     path('tmk/analisis', vista_analisis(TMK), name='tmk-analisis'),

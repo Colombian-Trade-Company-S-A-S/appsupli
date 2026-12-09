@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   ArrowUpDownIcon,
   CalendarCheckIcon,
+  CalendarRangeIcon,
   ScanSearchIcon,
   TicketIcon,
   TrendingUpIcon,
@@ -39,6 +40,12 @@ const HOJAS: Record<
     corta: 'Variaciones',
     icono: ArrowUpDownIcon,
   },
+  comparativo: {
+    tramo: '/comparativo',
+    etiqueta: 'Comparativo Sell Out',
+    corta: 'Comparativo',
+    icono: CalendarRangeIcon,
+  },
 };
 
 /**
@@ -48,8 +55,8 @@ const HOJAS: Record<
  * compartir por URL, recargar y volver con el botón de atrás.
  *
  * Qué hojas hay y de qué ruta cuelgan lo dice la fuente de datos: Claro tiene
- * tres, Homecenter y Falabella dos, y en el enlace público cuelgan de
- * `/tablero/<token>`.
+ * el concurso de tickets, solo Homecenter el Comparativo Sell Out, y en el
+ * enlace público cuelgan de `/tablero/<token>`, sin las hojas de análisis.
  */
 export function HojasBi() {
   const { base, hojas } = useFuente();

@@ -60,6 +60,7 @@ const CumplimientoDiarioPage = lazy(
 );
 const AnalisisPage = lazy(() => import('@/modules/bi-trade/pages/AnalisisPage'));
 const VariacionesPage = lazy(() => import('@/modules/bi-trade/pages/VariacionesPage'));
+const ComparativoPage = lazy(() => import('@/modules/bi-trade/pages/ComparativoPage'));
 
 // ── Supli Performance · Objetivos y KPIs ──────────────────────────────────
 const PerformanceInicioPage = lazy(
@@ -127,8 +128,15 @@ const informe = (nombre: string, children: RouteObject[]): RouteObject => ({
   children,
 });
 
-/** Homecenter, Falabella y Tmk: el tablero y sus CRUD, con la fuente del canal. */
-const rutasDeCanal = (canal: 'hc' | 'falabella' | 'tmk', metas: ReactNode): RouteObject => ({
+/**
+ * Homecenter, Falabella y Tmk: el tablero y sus CRUD, con la fuente del canal.
+ * `propias` son las hojas que solo tiene ese canal.
+ */
+const rutasDeCanal = (
+  canal: 'hc' | 'falabella' | 'tmk',
+  metas: ReactNode,
+  propias: RouteObject[] = [],
+): RouteObject => ({
   path: `bi-trade/ventas-${canal}`,
   element: withSuspense(<CanalLayout canal={canal} />),
   children: [
@@ -144,6 +152,7 @@ const rutasDeCanal = (canal: 'hc' | 'falabella' | 'tmk', metas: ReactNode): Rout
     { path: 'metas', element: withSuspense(metas) },
     { path: 'analisis', element: withSuspense(<AnalisisPage />) },
     { path: 'variaciones', element: withSuspense(<VariacionesPage />) },
+    ...propias,
   ],
 });
 
@@ -250,7 +259,11 @@ const routes: RouteObject[] = [
               // Homecenter, Falabella y Tmk: las mismas páginas de Claro con la fuente
               // de cada canal. El layout pone la fuente, el acento y la franja.
               // La meta de HC es por tienda y mes, en pesos: su propia página.
-              informe('hc', [rutasDeCanal('hc', <MetasHcPage />)]),
+              informe('hc', [
+                rutasDeCanal('hc', <MetasHcPage />, [
+                  { path: 'comparativo', element: withSuspense(<ComparativoPage />) },
+                ]),
+              ]),
               informe('falabella', [rutasDeCanal('falabella', <MetasPage />)]),
               informe('tmk', [rutasDeCanal('tmk', <MetasPage />)]),
               informe('belkin', [

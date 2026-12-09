@@ -19,6 +19,11 @@ tres maneras:
 contra el anterior, en total, por regional, por punto de venta, por marca y
 por producto.
 
+**Comparativo Sell Out** (por ahora solo Homecenter, como su Power BI) pone
+año contra año: cada año con su variación contra el anterior, por punto de
+venta y por mes —que se abre en sus semanas—, y qué marcas y productos
+vendieron más en un año.
+
 Todo va en pesos —al precio Coltrade del día de cada venta, como el resto del
 tablero— y en unidades. Cada cálculo hace una consulta por lado (ventas y
 metas) más los catálogos, y arma los cortes en Python: da igual cuántos
@@ -613,6 +618,239 @@ def calcular_variaciones(request, canal: Canal) -> dict:
     }
 
 
+# ── Comparativo Sell Out ───────────────────────────────────────────────────
+
+#: Cuántos años muestra el Comparativo: los últimos que tengan ventas.
+ANIOS_MAXIMOS = 5
+
+
+def _meses_pedidos(request) -> list[int]:
+    """`?meses=1,2,3` → `[1, 2, 3]`. Vacío, o nada que se entienda: el año entero."""
+    meses = set()
+    for parte in (request.query_params.get('meses') or '').split(','):
+        try:
+            mes = int(parte)
+        except ValueError:
+            continue
+        if 1 <= mes <= 12:
+            meses.add(mes)
+    return sorted(meses)
+
+
+def _semana_del_mes(fecha: date) -> int:
+    """
+    La semana del mes, como la «SEM» del Power BI: arranca el lunes y el día 1
+    siempre está en la semana 1 (si el mes empieza un domingo, el lunes 2 ya
+    es la semana 2).
+    """
+    return (fecha.day + fecha.replace(day=1).weekday() - 1) // 7 + 1
+
+
+def _un_anio_antes(fecha: date) -> date:
+    """El mismo día, un año antes; el 29 de febrero cae en el 28."""
+    try:
+        return fecha.replace(year=fecha.year - 1)
+    except ValueError:
+        return fecha.replace(year=fecha.year - 1, day=28)
+
+
+def _celda_anio(actual, anterior) -> dict:
+    """Un año con lo vendido y cuánto cambió contra lo de antes con que se compara."""
+    return {
+        'dinero': actual[0],
+        'cantidad': actual[1],
+        'anterior_dinero': anterior[0],
+        'anterior_cantidad': anterior[1],
+        'variacion_dinero': _variacion(actual[0], anterior[0]),
+        'variacion_cantidad': _variacion(actual[1], anterior[1]),
+    }
+
+
+def calcular_comparativo(request, canal: Canal) -> dict:
+    """
+    La hoja «Comparativo Sell Out»: cada año contra el anterior.
+
+    Como en el Power BI, la variación de un año es lo vendido contra lo del año
+    anterior (lo mismo por punto, por mes y por semana) y se puede acotar a
+    unos meses (`?meses=1,2,3`). Con una diferencia: el año en curso todavía no
+    cierra, así que se compara contra el año anterior **hasta el mismo día**
+    —el último con ventas cargadas—; contra el año completo diría que se vende
+    menos de lo que se vende. La participación por marca y producto es de un
+    año (`?anio=`, o el último con ventas).
+    """
+    filtros = _filtros(request)
+    meses_pedidos = _meses_pedidos(request)
+    hoy = timezone.localdate()
+    corte = canal.venta.objects.filter(fecha_venta__lte=hoy).aggregate(
+        dia=Max('fecha_venta')
+    )['dia']
+    # El año que va en curso, si el último día cargado no es el 31 de diciembre.
+    en_curso = corte.year if corte and corte < date(corte.year, 12, 31) else None
+    tope = _un_anio_antes(corte) if en_curso else None
+
+    base = _ventas(
+        canal, Q(fecha_venta__month__in=meses_pedidos) if meses_pedidos else Q(), filtros
+    )
+    # Día por día: de ahí salen el año, el mes y la semana, y el corte parejo.
+    por_dia = list(base.values('fecha_venta').annotate(**_sumas()))
+    anios = sorted({f['fecha_venta'].year for f in por_dia})[-ANIOS_MAXIMOS:]
+
+    nueva = lambda: [0, 0]  # noqa: E731
+    sumas: dict = {nombre: defaultdict(nueva) for nombre in ('anio', 'mes', 'semana')}
+    # Lo del año anterior al que va en curso, solo hasta el mismo día.
+    parejo: dict = {nombre: defaultdict(nueva) for nombre in ('anio', 'mes', 'semana')}
+    for fila in por_dia:
+        fecha = fila['fecha_venta']
+        claves = {
+            'anio': (),
+            'mes': (fecha.month,),
+            'semana': (fecha.month, _semana_del_mes(fecha)),
+        }
+        destinos = [sumas]
+        if tope and fecha.year == tope.year and fecha <= tope:
+            destinos.append(parejo)
+        for destino in destinos:
+            for nombre, clave in claves.items():
+                suma = destino[nombre][(fecha.year, *clave) if destino is sumas else clave]
+                suma[0] += fila['dinero']
+                suma[1] += fila['cantidad']
+
+    def celdas(nombre: str, clave: tuple) -> list[dict]:
+        """Cada año de una fila, contra el anterior (el en curso, contra el corte parejo)."""
+        return [
+            _celda_anio(
+                sumas[nombre].get((anio, *clave), (0, 0)),
+                parejo[nombre].get(clave, (0, 0))
+                if anio == en_curso
+                else sumas[nombre].get((anio - 1, *clave), (0, 0)),
+            )
+            for anio in anios
+        ]
+
+    def con_ventas(fila_celdas: list[dict]) -> bool:
+        return any(c['dinero'] or c['cantidad'] for c in fila_celdas)
+
+    # Por punto de venta: cada año, y lo del año anterior al en curso hasta el corte.
+    por_punto: dict = defaultdict(lambda: defaultdict(nueva))
+    for fila in (
+        base.annotate(anio=ExtractYear('fecha_venta'))
+        .values('anio', 'id_punto_venta')
+        .annotate(**_sumas())
+    ):
+        suma = por_punto[fila['id_punto_venta']][fila['anio']]
+        suma[0] += fila['dinero']
+        suma[1] += fila['cantidad']
+    parejo_punto: dict = {}
+    if tope:
+        parejo_punto = {
+            f['id_punto_venta']: (f['dinero'], f['cantidad'])
+            for f in base.filter(fecha_venta__range=(date(tope.year, 1, 1), tope))
+            .values('id_punto_venta')
+            .annotate(**_sumas())
+        }
+
+    # La participación: lo de cada producto en un año.
+    pedido = request.query_params.get('anio')
+    anio_foco = int(pedido) if pedido and pedido.isdigit() and int(pedido) in anios else None
+    anio_foco = anio_foco or (anios[-1] if anios else None)
+    filas_producto = (
+        list(
+            base.filter(fecha_venta__year=anio_foco)
+            .values('id_producto')
+            .annotate(**_sumas())
+        )
+        if anio_foco
+        else []
+    )
+
+    puntos, productos = _catalogos(canal, {f['id_producto'] for f in filas_producto})
+    nombres = _Nombres(puntos, productos)
+
+    filas_punto = []
+    for punto, por_anio in por_punto.items():
+        fila_celdas = [
+            _celda_anio(
+                por_anio.get(anio, (0, 0)),
+                parejo_punto.get(punto, (0, 0))
+                if anio == en_curso
+                else por_anio.get(anio - 1, (0, 0)),
+            )
+            for anio in anios
+        ]
+        if con_ventas(fila_celdas):
+            filas_punto.append(
+                {
+                    'key': punto,
+                    'label': nombres.punto(punto),
+                    'regional': nombres.regional_del_punto(punto),
+                    'anios': fila_celdas,
+                }
+            )
+    # De mayor a menor venta del último año, y después de los anteriores.
+    filas_punto.sort(
+        key=lambda f: ([-c['dinero'] for c in reversed(f['anios'])], f['label'])
+    )
+
+    filas_mes = []
+    for mes in range(1, 13):
+        fila_celdas = celdas('mes', (mes,))
+        if not con_ventas(fila_celdas):
+            continue
+        semanas = []
+        for semana in range(1, 7):
+            celdas_semana = celdas('semana', (mes, semana))
+            if con_ventas(celdas_semana):
+                semanas.append({'semana': semana, 'anios': celdas_semana})
+        filas_mes.append(
+            {'mes': mes, 'nombre': NOMBRES_MES[mes - 1], 'anios': fila_celdas, 'semanas': semanas}
+        )
+
+    por_marca: dict = defaultdict(nueva)
+    lista_productos = []
+    for fila in filas_producto:
+        nombre, marca = nombres.producto(fila['id_producto'])
+        suma = por_marca[marca or SIN_MARCA]
+        suma[0] += fila['dinero']
+        suma[1] += fila['cantidad']
+        lista_productos.append(
+            {
+                'key': fila['id_producto'],
+                'label': nombre,
+                'marca': marca,
+                'dinero': fila['dinero'],
+                'cantidad': fila['cantidad'],
+            }
+        )
+    lista_productos.sort(key=lambda f: (-f['dinero'], -f['cantidad'], f['label']))
+
+    return {
+        'periodo': {
+            'corte': corte.isoformat() if corte else None,
+            'anio_en_curso': en_curso,
+            'meses': meses_pedidos,
+        },
+        'filtros': filtros,
+        'anios': anios,
+        'puntos_venta': _puntos_del_filtro(puntos),
+        'totales': celdas('anio', ()),
+        'por_punto_venta': filas_punto,
+        'por_mes': filas_mes,
+        'participacion': {
+            'anio': anio_foco,
+            'dinero': sum(f['dinero'] for f in lista_productos),
+            'cantidad': sum(f['cantidad'] for f in lista_productos),
+            'por_marca': sorted(
+                (
+                    {'key': marca, 'label': marca, 'dinero': d, 'cantidad': c}
+                    for marca, (d, c) in por_marca.items()
+                ),
+                key=lambda f: (-f['dinero'], -f['cantidad'], f['label']),
+            ),
+            'por_producto': lista_productos,
+        },
+    }
+
+
 # ── Las vistas, una por canal ──────────────────────────────────────────────
 
 
@@ -638,3 +876,15 @@ def vista_variaciones(canal: Canal):
 
     variaciones.__name__ = f'variaciones_{canal.codigo}'
     return variaciones
+
+
+def vista_comparativo(canal: Canal):
+    """La hoja «Comparativo Sell Out» de un canal."""
+
+    @api_view(['GET'])
+    @permission_classes([HasBiTradeApp])
+    def comparativo(request):
+        return Response(calcular_comparativo(request, canal))
+
+    comparativo.__name__ = f'comparativo_{canal.codigo}'
+    return comparativo

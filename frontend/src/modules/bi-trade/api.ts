@@ -935,6 +935,70 @@ export interface Variaciones {
   porProducto: FilaVariacion[];
 }
 
+// ── Comparativo Sell Out (Homecenter) ──────────────────────────────────────
+
+/** Unos meses (`'1,2,3'`; sin ellos, el año entero) y el año de la participación. */
+export interface FiltrosComparativo extends CortesAnalisis {
+  meses?: string;
+  anio?: number;
+}
+
+/**
+ * Un año de una fila, con lo de antes con que se compara: el año anterior
+ * entero o, si el año va en curso, el anterior hasta el mismo día.
+ */
+export interface CeldaComparativo extends CeldaVariacion {
+  anteriorDinero: number;
+  anteriorCantidad: number;
+}
+
+export interface FilaComparativo {
+  key: string;
+  label: string;
+  regional?: string | null;
+  /** Un elemento por año, en el orden de `anios`. */
+  anios: CeldaComparativo[];
+}
+
+export interface MesComparativo {
+  mes: number;
+  nombre: string;
+  anios: CeldaComparativo[];
+  /** Las semanas del mes que tienen ventas: arrancan el lunes, como en el Power BI. */
+  semanas: { semana: number; anios: CeldaComparativo[] }[];
+}
+
+/** Lo de una marca o un producto en el año de la participación. */
+export interface FilaParticipacion {
+  key: string;
+  label: string;
+  marca?: string | null;
+  dinero: number;
+  cantidad: number;
+}
+
+export interface Comparativo {
+  periodo: {
+    /** El último día con ventas cargadas. */
+    corte: string | null;
+    /** El año que todavía no cierra: se compara contra el anterior hasta el mismo día. */
+    anioEnCurso: number | null;
+    meses: number[];
+  };
+  anios: number[];
+  puntosVenta: PuntoDelAnalisis[];
+  totales: CeldaComparativo[];
+  porPuntoVenta: FilaComparativo[];
+  porMes: MesComparativo[];
+  participacion: {
+    anio: number | null;
+    dinero: number;
+    cantidad: number;
+    porMarca: FilaParticipacion[];
+    porProducto: FilaParticipacion[];
+  };
+}
+
 /** Un tramo de la escala diaria: tantas ventas, tantos tickets. */
 export interface EscalaTicket {
   idEscala?: number;
@@ -1440,6 +1504,9 @@ export type ApiDeCanal = ReturnType<typeof apiDeCanal>;
 
 export const biTradeApiHc = {
   ...apiDeCanal('hc'),
+  /** La hoja «Comparativo Sell Out»: cada año contra el anterior. */
+  comparativo: (filtros: FiltrosComparativo) =>
+    api.get<Comparativo>(`${RUTA}/hc/comparativo`, filtros as unknown as Record<string, unknown>),
   /** Las metas de HC: una por tienda y mes, en pesos (la misma ruta, otra forma). */
   metasPunto: recurso<MetaPunto, Partial<MetaPuntoPayload>>('/hc/metas'),
   /** Lee el reporte de ventas sin cargar nada: qué canales trae, para elegir. */

@@ -39,7 +39,7 @@ export interface ImportadorFalabella {
 }
 
 /** Una hoja del tablero. El orden de la lista es el de las pestañas. */
-export type HojaTablero = 'mes' | 'dia' | 'tickets' | 'analisis' | 'variaciones';
+export type HojaTablero = 'mes' | 'dia' | 'tickets' | 'analisis' | 'variaciones' | 'comparativo';
 
 /** Los CRUD de un canal: los mismos recursos, cada canal con sus tablas. */
 export type RecursosCanal = Pick<
@@ -156,6 +156,8 @@ export interface FuenteDatos {
   analisis?: typeof biTradeApi.analisis;
   /** La hoja «Variaciones», como en los Power BI. Solo en la app. */
   variaciones?: typeof biTradeApi.variaciones;
+  /** La hoja «Comparativo Sell Out», como en el Power BI de HC. Solo HC, en la app. */
+  comparativo?: typeof biTradeApiHc.comparativo;
 }
 
 /**
@@ -224,8 +226,13 @@ function fuenteDeCanal(
   };
 }
 
+const baseHc = fuenteDeCanal('hc', '/inicio/bi-trade/ventas-hc', biTradeApiHc);
+
 export const fuenteHc: FuenteDatos = {
-  ...fuenteDeCanal('hc', '/inicio/bi-trade/ventas-hc', biTradeApiHc),
+  ...baseHc,
+  // Al lado de Variaciones, como en su Power BI.
+  hojas: [...baseHc.hojas, 'comparativo'],
+  comparativo: biTradeApiHc.comparativo,
   importarQuery: biTradeApiHc.importarQuery,
   importarQueryVentas: biTradeApiHc.importarQueryVentas,
   importarHc: {
