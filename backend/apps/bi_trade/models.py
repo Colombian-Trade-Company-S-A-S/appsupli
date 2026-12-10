@@ -999,6 +999,14 @@ class MetaComercialFalabella(ValorizadaAlPrecioDelMes, TimeStampedModel):
 
     Igual que en Claro, solo se guardan las unidades: el dinero sale del precio
     Coltrade del producto. Este canal no mide en puntos.
+
+    La excepción es el histórico que venía del Power BI (2025 y 2026 hasta
+    octubre), igual que en Claro y Tmk: allá la meta se fijó en pesos, con
+    unidades partidas (0,65) y con un precio de meta distinto al de la venta
+    (el Echo Dot a 195.000 cuando se vendía a 128.255). Esa meta guarda sus
+    pesos en `meta_dinero_fija` y vale eso, para que el mes cuadre con lo que
+    se midió entonces. Cambiarle las unidades, el producto o la fecha la borra:
+    desde ahí vale unidades × precio del mes, como cualquier otra.
     """
 
     id_meta = models.AutoField('id de la meta', primary_key=True, db_column='id_meta_falabella')
@@ -1018,6 +1026,12 @@ class MetaComercialFalabella(ValorizadaAlPrecioDelMes, TimeStampedModel):
     )
     fecha_meta = models.DateField('fecha de la meta')
     meta_cantidad = models.PositiveIntegerField('meta de unidades')
+    meta_dinero_fija = models.PositiveBigIntegerField(
+        'meta en dinero fijada',
+        null=True,
+        blank=True,
+        help_text='Vacío: unidades × precio Coltrade del mes.',
+    )
 
     class Meta:
         db_table = 'bi_trade_metas_falabella'

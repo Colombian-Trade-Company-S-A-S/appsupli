@@ -3,6 +3,7 @@ import {
   CheckIcon,
   CircleCheckIcon,
   CircleXIcon,
+  ClockIcon,
   ExternalLinkIcon,
   HistoryIcon,
   InfoIcon,
@@ -17,7 +18,7 @@ import {
   Textarea,
 } from '@/shared/components/ui';
 import { cn } from '@/shared/lib/utils';
-import type { Objetivo } from '../api';
+import { diaLegible, type Objetivo } from '../api';
 import {
   esEnlaceSeguro,
   estadoRevision,
@@ -152,8 +153,10 @@ export function RevisionResultado({
           <CircleCheckIcon className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0">
             <p className="font-medium">
-              Aprobado por {resultado.validadoPorNombre || '—'} ·{' '}
-              {fechaHora(resultado.fechaValidacion)}
+              {resultado.validadoPorNombre === 'Sistema'
+                ? 'Aprobado por el sistema: venció el plazo para aprobarlo'
+                : `Aprobado por ${resultado.validadoPorNombre || '—'}`}{' '}
+              · {fechaHora(resultado.fechaValidacion)}
             </p>
             {resultado.feedback && <p className="text-pretty">{resultado.feedback}</p>}
           </div>
@@ -255,6 +258,8 @@ export function RevisionResultado({
               </>
             ) : null}
             , que revisa la evidencia y aprueba o devuelve el cumplimiento.
+            {resultado.plazoAprobacion &&
+              ` Tiene hasta el ${diaLegible(resultado.plazoAprobacion)}; si no, el sistema lo aprueba.`}
           </span>
         </div>
       )}
@@ -308,6 +313,15 @@ export function RevisionResultado({
           </div>
         ) : (
           <>
+            {resultado.plazoAprobacion && (
+              <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                <ClockIcon className="mt-0.5 size-3.5 shrink-0" />
+                <span className="text-pretty">
+                  Tienes hasta el {diaLegible(resultado.plazoAprobacion)} para aprobarlo o
+                  devolverlo; si no, el sistema lo aprueba.
+                </span>
+              </p>
+            )}
             <Field className="min-w-0">
               <FieldLabel htmlFor="rev-comentario">Comentario al aprobar (opcional)</FieldLabel>
               <Textarea

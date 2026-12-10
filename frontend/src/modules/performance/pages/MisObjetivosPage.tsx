@@ -16,7 +16,9 @@ import {
 } from '@/shared/components/ui';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
 import {
+  diaLegible,
   etiquetaMes,
+  fechaMasCercana,
   inicioDeMedicion,
   mesDe,
   mesTerminado,
@@ -57,6 +59,9 @@ export default function MisObjetivosPage() {
   const mio = (objetivo: Objetivo) => terminado && objetivo.puedeCargar;
   const loRegistraElJefe = objetivos.length > 0 && objetivos.every((o) => !o.puedeCargar);
   const porResponder = objetivos.filter((o) => o.puedeResponder).length;
+  const plazoParaResponder = fechaMasCercana(
+    objetivos.filter((o) => o.puedeResponder).map((o) => o.plazoRespuesta),
+  );
   // Los de diciembre se asignan en noviembre: se avisa de otros meses con
   // objetivos esperando respuesta, para no tener que buscarlos en el selector.
   const otrosMeses = (resumen?.porAceptar ?? []).filter(
@@ -101,6 +106,8 @@ export default function MisObjetivosPage() {
           <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-pretty">
               Revísalos uno por uno: acéptalos o recházalos con el motivo.
+              {fila.plazo &&
+                ` Tienes hasta el ${diaLegible(fila.plazo)}; si no, el sistema los da por aceptados.`}
             </span>
             <Button size="sm" variant="outline" onClick={() => setPeriodo(fila.periodo)}>
               Ver {etiquetaMes(fila.periodo)}
@@ -116,6 +123,8 @@ export default function MisObjetivosPage() {
             Tienes {porResponder} objetivo{porResponder === 1 ? '' : 's'} por aceptar. Acepta los
             que estén bien; si rechazas uno, escribe el motivo: tu jefe lo ajusta y te vuelve a
             llegar.
+            {plazoParaResponder &&
+              ` Puedes responder hasta el ${diaLegible(plazoParaResponder)}: lo que no respondas, el sistema lo da por aceptado.`}
           </span>
         </p>
       )}

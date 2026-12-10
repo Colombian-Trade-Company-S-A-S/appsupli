@@ -4,6 +4,7 @@ import { ApiError } from '@/shared/api/http-client';
 import {
   mesDe,
   performanceApi,
+  type AlcancePendientes,
   type EstadoAceptacion,
   type EstadoValidacion,
   type ObjetivoPayload,
@@ -20,7 +21,8 @@ export const performanceKeys = {
   periodo: (periodo: string, colaborador?: number) =>
     ['performance', 'periodo', periodo, colaborador ?? 'equipo'] as const,
   acumulado: (corte: Record<string, unknown>) => ['performance', 'acumulado', corte] as const,
-  pendientes: (periodo: string) => ['performance', 'pendientes', periodo] as const,
+  pendientes: (periodo: string, alcance?: string) =>
+    ['performance', 'pendientes', periodo, alcance ?? 'por-defecto'] as const,
 };
 
 export const useOpcionesPerformance = () =>
@@ -88,7 +90,8 @@ export function usePerformanceMutation<TDatos, TVariables>(
 /** Baja el Excel de seguimiento del mes. No cambia nada, así que no refresca nada. */
 export const useDescargarSeguimiento = () =>
   useMutation({
-    mutationFn: (periodo: string) => performanceApi.descargarSeguimiento(periodo),
+    mutationFn: ({ periodo, alcance }: { periodo: string; alcance?: AlcancePendientes }) =>
+      performanceApi.descargarSeguimiento(periodo, alcance),
     onSuccess: () => toast.success('Seguimiento descargado en Excel'),
     onError: (error) => toast.error(mensajeDeError(error, 'No se pudo descargar el seguimiento.')),
   });
@@ -123,10 +126,10 @@ export const useAcumulado = (
   });
 
 /** Quién tiene algo pendiente en el mes: asignar objetivos, cargar o aprobar. */
-export const usePendientes = (periodo: string) =>
+export const usePendientes = (periodo: string, alcance?: AlcancePendientes) =>
   useQuery({
-    queryKey: performanceKeys.pendientes(periodo),
-    queryFn: () => performanceApi.pendientes(periodo),
+    queryKey: performanceKeys.pendientes(periodo, alcance),
+    queryFn: () => performanceApi.pendientes(periodo, alcance),
     enabled: !!periodo,
   });
 

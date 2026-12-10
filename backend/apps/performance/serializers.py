@@ -25,7 +25,9 @@ from .models import (
     CUMPLIMIENTO_MAXIMO,
     MAXIMO_OBJETIVOS,
     PONDERACION_COMPLETA,
+    EstadoAceptacion,
     EstadoObjetivo,
+    EstadoValidacion,
     Evidencia,
     HistorialObjetivo,
     HistorialResultado,
@@ -35,7 +37,8 @@ from .models import (
     TipoMedicion,
     Unidad,
 )
-from .periodos import primer_dia, puede_editarse
+from .periodos import plazo_aceptacion, primer_dia, puede_editarse
+from .plazos import SISTEMA, plazo_del_resultado
 
 
 class PersonaSerializer(serializers.ModelSerializer):
@@ -84,7 +87,7 @@ class HistorialSerializer(serializers.ModelSerializer):
     """Un paso del resultado: qué pasó, quién, cuándo y con qué comentario."""
 
     accion_label = serializers.CharField(source='get_accion_display', read_only=True)
-    autor_nombre = serializers.CharField(source='autor.full_name', default='', read_only=True)
+    autor_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = HistorialResultado
@@ -101,12 +104,20 @@ class HistorialSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_autor_nombre(self, obj) -> str:
+        return _nombre_del_autor(obj)
+
+
+def _nombre_del_autor(paso) -> str:
+    """Quién dio el paso; sin autor es el sistema, que acepta o aprueba al vencer el plazo."""
+    return paso.autor.full_name if paso.autor_id else SISTEMA
+
 
 class HistorialObjetivoSerializer(serializers.ModelSerializer):
     """Un paso de la aceptación: asignado, corregido, aceptado o rechazado (con su motivo)."""
 
     accion_label = serializers.CharField(source='get_accion_display', read_only=True)
-    autor_nombre = serializers.CharField(source='autor.full_name', default='', read_only=True)
+    autor_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = HistorialObjetivo
@@ -123,6 +134,9 @@ class HistorialObjetivoSerializer(serializers.ModelSerializer):
             'created_at',
         )
         read_only_fields = fields
+
+    def get_autor_nombre(self, obj) -> str:
+        return _nombre_del_autor(obj)
 
 
 class EvidenciaSerializer(serializers.ModelSerializer):
@@ -153,9 +167,8 @@ class ResultadoSerializer(serializers.ModelSerializer):
     cargado_por_nombre = serializers.CharField(
         source='cargado_por.full_name', default='', read_only=True
     )
-    validado_por_nombre = serializers.CharField(
-        source='validado_por.full_name', default='', read_only=True
-    )
+    validado_por_nombre = serializers.SerializerMethodField()
+    plazo_aprobacion = serializers.SerializerMethodField()
     estado_validacion_label = serializers.CharField(
         source='get_estado_validacion_display', read_only=True
     )
@@ -180,6 +193,7 @@ class ResultadoSerializer(serializers.ModelSerializer):
             'validado_por',
             'validado_por_nombre',
             'fecha_validacion',
+            'plazo_aprobacion',
             'observacion',
             'feedback',
             'feedback_por',
@@ -203,6 +217,18 @@ class ResultadoSerializer(serializers.ModelSerializer):
 
     def get_semaforo(self, obj) -> str | None:
         return semaforo(obj.porcentaje_cumplimiento)
+
+    def get_validado_por_nombre(self, obj) -> str:
+        """Quién lo aprobó: sin persona, lo aprobó el sistema al vencer el plazo."""
+        if obj.validado_por_id:
+            return obj.validado_por.full_name
+        return SISTEMA if obj.estado_validacion == EstadoValidacion.VALIDADO else ''
+
+    def get_plazo_aprobacion(self, obj):
+        """Hasta qué día se aprueba, mientras espera aprobación; después lo aprueba el sistema."""
+        if obj.estado_validacion != EstadoValidacion.PENDIENTE:
+            return None
+        return plazo_del_resultado(obj, obj.objetivo.periodo)
 
     def validate_porcentaje_cumplimiento(self, valor):
         if valor is None:
@@ -252,6 +278,7 @@ class ObjetivoSerializer(serializers.ModelSerializer):
     puede_cargar = serializers.SerializerMethodField()
     puede_validar = serializers.SerializerMethodField()
     puede_responder = serializers.SerializerMethodField()
+    plazo_respuesta = serializers.SerializerMethodField()
     historial = HistorialObjetivoSerializer(many=True, read_only=True)
     comentario = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=2000
@@ -283,6 +310,7 @@ class ObjetivoSerializer(serializers.ModelSerializer):
             'puede_cargar',
             'puede_validar',
             'puede_responder',
+            'plazo_respuesta',
             'historial',
             'comentario',
             'resultado',
@@ -317,10 +345,35 @@ class ObjetivoSerializer(serializers.ModelSerializer):
         usuario = self._usuario()
         return bool(usuario and puede_validar_resultado(usuario, obj))
 
+    def _registro(self, obj):
+        """El `Periodo` del mes del objetivo, o `None` si nadie lo ha abierto."""
+        registros = self.context.get('periodos')
+        if registros is None:
+            # Una sola consulta para toda la lista: el contexto es el mismo para
+            # todas las filas, así que queda guardado para las siguientes. La
+            # tabla tiene una fila por mes, así que traerla entera es barato.
+            registros = {registro.periodo: registro for registro in Periodo.objects.all()}
+            self.context['periodos'] = registros
+        return registros.get(obj.periodo)
+
     def get_puede_responder(self, obj) -> bool:
         """Si quien pregunta puede aceptar o rechazar este objetivo ahora."""
         usuario = self._usuario()
-        return bool(usuario and puede_responder(usuario, obj, timezone.localdate()))
+        return bool(
+            usuario
+            and puede_responder(usuario, obj, timezone.localdate(), self._registro(obj))
+        )
+
+    def get_plazo_respuesta(self, obj):
+        """
+        Hasta qué día se acepta o se rechaza, mientras está por aceptar.
+
+        Después de esa fecha lo acepta el sistema. `None` si ya tuvo respuesta,
+        si es de antes de la aceptación o si People abrió la edición sin fecha.
+        """
+        if obj.estado_aceptacion != EstadoAceptacion.PENDIENTE:
+            return None
+        return plazo_aceptacion(obj.periodo, self._registro(obj))
 
     def get_editable(self, obj) -> bool:
         """
@@ -329,15 +382,7 @@ class ObjetivoSerializer(serializers.ModelSerializer):
         El mes se congela solo cuando empieza (A9); antes de eso se edita, y
         después solo si People habilitó la excepción.
         """
-        registros = self.context.get('periodos')
-        if registros is None:
-            # Una sola consulta para toda la lista: el contexto es el mismo para
-            # todas las filas, así que queda guardado para las siguientes. La
-            # tabla tiene una fila por mes, así que traerla entera es barato.
-            registros = {registro.periodo: registro for registro in Periodo.objects.all()}
-            self.context['periodos'] = registros
-        registro = registros.get(obj.periodo)
-        puede, _motivo = puede_editarse(obj.periodo, registro, timezone.localdate())
+        puede, _motivo = puede_editarse(obj.periodo, self._registro(obj), timezone.localdate())
         return puede
 
     def get_cumplimiento(self, obj) -> float | None:

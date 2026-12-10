@@ -20,7 +20,7 @@ import {
 } from '@/shared/components/ui';
 import { Encabezado, Kpi } from '@/shared/components/layout';
 import { EsqueletoPagina } from '@/shared/components/feedback';
-import { etiquetaMes, type ConteoMes } from '../api';
+import { diaLegible, etiquetaMes, fechaMasCercana, type ConteoMes } from '../api';
 import { useResumenPerformance } from '../hooks';
 import { EstadoDelMes } from '../components/Piezas';
 import { BASE } from './PerformanceLayout';
@@ -45,6 +45,7 @@ export default function PerformanceHomePage() {
   const esLider = capacidades.esLider || capacidades.puedeDefinirACualquiera;
   const cuantosPorAceptar = total(porAceptar);
   const cuantosRechazados = total(rechazadosEquipo);
+  const plazoPorAceptar = fechaMasCercana(porAceptar.map((fila) => fila.plazo));
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,6 +65,8 @@ export default function PerformanceHomePage() {
           <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-pretty">
               De {meses(porAceptar)}. Revísalos uno por uno: acéptalos o recházalos con el motivo.
+              {plazoPorAceptar &&
+                ` Tienes hasta el ${diaLegible(plazoPorAceptar)}: lo que no respondas, el sistema lo da por aceptado.`}
             </span>
             <Button
               size="sm"

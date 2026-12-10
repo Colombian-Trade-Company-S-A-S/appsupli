@@ -444,3 +444,22 @@ class HistorialResultado(TimeStampedModel):
 
     def __str__(self) -> str:
         return f'{self.get_accion_display()} · resultado {self.resultado_id}'
+
+    @classmethod
+    def registrar(cls, resultado, accion: str, autor, comentario: str = '') -> 'HistorialResultado':
+        """
+        Deja el paso en el historial, con el % y las evidencias de ese momento.
+
+        Sin autor es el sistema: lo que aprobó porque venció el plazo.
+        """
+        return cls.objects.create(
+            resultado=resultado,
+            accion=accion,
+            autor=autor,
+            comentario=comentario or '',
+            porcentaje_cumplimiento=resultado.porcentaje_cumplimiento,
+            evidencias=[
+                {'nombre': nombre, 'link_soporte': link}
+                for nombre, link in resultado.evidencias.values_list('nombre', 'link_soporte')
+            ],
+        )

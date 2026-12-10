@@ -8,7 +8,10 @@ La aceptación del objetivo por parte de quien lo recibe.
       aceptar»: lo que se aceptó ya no es lo que dice la fila.
     · Quien se define sus propios objetivos (el CEO) no se los acepta a sí
       mismo: nacen aceptados.
-    · Se responde mientras el mes no termina; después ya se está midiendo.
+    · Se responde hasta el día antes de que empiece el mes —los de enero,
+      hasta el 31 de diciembre—, o hasta el fin de la edición que habilitó
+      People. Lo que siga por aceptar después lo acepta el sistema
+      (`plazos.py`).
     · No bloquea nada: un objetivo sin aceptar se mide igual. Sirve para que el
       acuerdo entre jefe y colaborador quede explícito y con historial.
 
@@ -18,7 +21,7 @@ momento, para ver qué fue lo que se rechazó aunque el jefe ya lo haya cambiado
 from datetime import date
 
 from .models import EstadoAceptacion, HistorialObjetivo
-from .periodos import etiqueta_mes, mes_terminado
+from .periodos import etiqueta_dia, etiqueta_mes, plazo_aceptacion
 
 #: Lo que, si el jefe lo cambia, devuelve el objetivo a «por aceptar».
 CAMPOS_DEL_ACUERDO = ('colaborador_id', 'objetivo', 'kpi', 'peso', 'fuente_datos')
@@ -55,11 +58,13 @@ def registrar(objetivo, accion: str, autor, comentario: str = '') -> HistorialOb
     return registro
 
 
-def por_que_no_responde(user, objetivo, hoy: date) -> str:
+def por_que_no_responde(user, objetivo, hoy: date, registro) -> str:
     """
     Por qué esta persona no puede aceptar ni rechazar el objetivo; vacío si puede.
 
-    El texto es el que ve la persona: dice qué pasa, no solo que está bloqueado.
+    `registro` es el `Periodo` del mes (o `None`): de él sale si People corrió
+    el plazo. El texto es el que ve la persona: dice qué pasa, no solo que está
+    bloqueado.
     """
     if objetivo.colaborador_id != user.pk:
         return 'Solo la persona a la que se le asignó el objetivo lo acepta o lo rechaza.'
@@ -68,17 +73,21 @@ def por_que_no_responde(user, objetivo, hoy: date) -> str:
             'Este objetivo se definió antes de que existiera la aceptación: '
             'no hay nada que responder.'
         )
+    plazo = plazo_aceptacion(objetivo.periodo, registro)
+    vencido = plazo is not None and hoy > plazo
     if objetivo.estado_aceptacion == EstadoAceptacion.ACEPTADO:
+        if vencido:
+            return f'El plazo para responder venció el {etiqueta_dia(plazo)}: quedó aceptado.'
         return 'Ya aceptaste este objetivo.'
     if objetivo.estado_aceptacion == EstadoAceptacion.RECHAZADO:
         return 'Ya lo rechazaste: queda esperando a que tu jefe lo corrija.'
-    if mes_terminado(objetivo.periodo, hoy):
+    if vencido:
         return (
-            f'{etiqueta_mes(objetivo.periodo)} ya terminó: '
-            'sus objetivos ya no se aceptan ni se rechazan.'
+            f'El plazo para responder los objetivos de {etiqueta_mes(objetivo.periodo)} '
+            f'venció el {etiqueta_dia(plazo)}.'
         )
     return ''
 
 
-def puede_responder(user, objetivo, hoy: date) -> bool:
-    return not por_que_no_responde(user, objetivo, hoy)
+def puede_responder(user, objetivo, hoy: date, registro) -> bool:
+    return not por_que_no_responde(user, objetivo, hoy, registro)

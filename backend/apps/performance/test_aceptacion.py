@@ -3,6 +3,8 @@ Pruebas de la aceptación de objetivos: el colaborador acepta o rechaza, uno
 por uno, lo que le asigna su jefe; rechazar exige el motivo, el jefe corrige y
 todo queda en el historial.
 """
+from datetime import timedelta
+
 import pytest
 
 from apps.performance.models import EstadoAceptacion, HistorialObjetivo, Objetivo
@@ -10,11 +12,11 @@ from apps.performance.tests import (
     MES,
     OCTUBRE,
     RUTA,
+    _empezar_el_mes,
     _fila,
     _importar,
     _pendientes,
     _rol_ceo,
-    _terminar_el_mes,
     cliente_de,
     crear_usuario,
     objetivo_de,
@@ -156,15 +158,24 @@ def test_quien_se_define_sus_objetivos_no_se_los_acepta(app_performance, equipo)
     assert creado['puedeResponder'] is False
 
 
-def test_no_se_responde_un_mes_que_ya_termino(equipo):
+def test_vencido_el_plazo_el_sistema_lo_acepta_y_ya_no_se_responde(equipo):
+    """El plazo es el día antes de que empiece el mes: después lo acepta el sistema."""
     jefe, julian, _daniel = equipo
     creado = _asignar(jefe, julian)
-    _terminar_el_mes(OCTUBRE)
+    _empezar_el_mes(OCTUBRE)
 
-    respuesta = _responder(julian, creado['id'], 'aceptado')
+    respuesta = _responder(julian, creado['id'], 'rechazado', 'Tarde')
 
     assert respuesta.status_code == 400
-    assert 'ya terminó' in str(respuesta.data)
+    assert 'venció' in str(respuesta.data)
+    objetivo = Objetivo.objects.get(pk=creado['id'])
+    assert objetivo.estado_aceptacion == EstadoAceptacion.ACEPTADO
+    paso = HistorialObjetivo.objects.filter(objetivo=objetivo).last()
+    assert (paso.accion, paso.autor) == ('aceptado', None)
+    assert 'Aceptado por el sistema' in paso.comentario
+    propio = cliente_de(julian).get(f'{RUTA}/mis-objetivos').json()[0]
+    assert propio['historial'][-1]['autorNombre'] == 'Sistema'
+    assert propio['puedeResponder'] is False
 
 
 def test_los_objetivos_de_antes_de_la_aceptacion_no_entran_al_flujo(equipo):
@@ -208,4 +219,11 @@ def test_lo_rechazado_le_aparece_al_jefe_en_pendientes_y_en_la_portada(equipo):
     del_jefe = cliente_de(jefe).get(f'{RUTA}/resumen').json()
     assert del_jefe['rechazadosEquipo'] == [{'periodo': OCTUBRE.isoformat(), 'cantidad': 1}]
     de_julian = cliente_de(julian).get(f'{RUTA}/resumen').json()
-    assert de_julian['porAceptar'] == [{'periodo': OCTUBRE.isoformat(), 'cantidad': 1}]
+    # Con el último día para responder: el anterior al mes.
+    assert de_julian['porAceptar'] == [
+        {
+            'periodo': OCTUBRE.isoformat(),
+            'cantidad': 1,
+            'plazo': (OCTUBRE - timedelta(days=1)).isoformat(),
+        }
+    ]

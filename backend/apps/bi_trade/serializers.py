@@ -373,15 +373,14 @@ class MetaSerializer(_ParProductoPunto):
             raise serializers.ValidationError('La meta de unidades debe ser al menos 1.')
         return value
 
-    #: Lo que guarda una meta del histórico (Claro y Tmk): sus pesos de entonces.
+    #: Lo que guarda una meta del histórico (Claro, Tmk y Falabella): sus pesos de entonces.
     FIJADOS = ('meta_dinero_fija',)
 
     def validate(self, attrs):
         """
         La meta del histórico con pesos fijados los pierde si le cambian las
         unidades, el producto o la fecha: eran de la meta anterior. Desde ahí
-        vale unidades × precio del mes, como cualquier otra. Las metas de un
-        canal sin ese campo (Falabella) no tienen nada que borrar.
+        vale unidades × precio del mes, como cualquier otra.
         """
         attrs = super().validate(attrs)
         meta = self.instance

@@ -17,13 +17,34 @@ Y una tercera, de la medición: el cumplimiento de un mes se carga y se
 aprueba cuando el mes ya terminó. Los de noviembre, desde el 1 de diciembre:
 antes de eso el mes no ha ocurrido completo y no hay resultado que medir.
 
+Los plazos de cada paso también viven acá (lo que hace el sistema cuando
+vencen está en `plazos.py`):
+
+    Aceptar · hasta el día antes de que empiece el mes, el mismo en que los
+              objetivos dejan de editarse (o hasta el fin de la edición que
+              habilitó People).
+    Cargar  · del día hábil 1 al 5 del mes siguiente.
+    Aprobar · hasta el día hábil 7; lo cargado tarde, al menos dos días
+              hábiles después de la carga.
+
+Días hábiles: de lunes a viernes, sin los festivos de Colombia.
+
 Vive aparte de las vistas porque las dos reglas se preguntan desde varios
 lados —el serializer al guardar, la vista al borrar, la portada para avisar—
 y una regla de negocio repetida en tres lugares se desincroniza sola.
 """
 from datetime import date, timedelta
 
+from apps.bi_trade.calendario import festivos
+
 from .models import EstadoPeriodo
+
+#: Hasta qué día hábil del mes siguiente se carga el cumplimiento.
+DIA_HABIL_CARGA = 5
+#: Hasta qué día hábil del mes siguiente se aprueba.
+DIA_HABIL_APROBACION = 7
+#: Lo mínimo que tiene quien aprueba desde que se carga o corrige un resultado.
+DIAS_HABILES_PARA_APROBAR = 2
 
 #: Meses de cada corte, por tipo.
 MESES_POR_CORTE = {'mes': 1, 'trimestre': 3, 'semestre': 6, 'anio': 12}
@@ -116,6 +137,75 @@ def motivo_mes_sin_terminar(periodo: date) -> str:
         f'{etiqueta_mes(periodo)} todavía no termina: su cumplimiento se carga y se aprueba '
         f'desde el {etiqueta_dia(mes_siguiente(periodo))}.'
     )
+
+
+# ── Plazos: aceptar, cargar y aprobar ─────────────────────────────────────
+
+
+def mes_anterior(periodo: date) -> date:
+    return primer_dia(primer_dia(periodo) - timedelta(days=1))
+
+
+def es_dia_habil(dia: date) -> bool:
+    """De lunes a viernes, sin festivos: el calendario de quien trabaja en oficina."""
+    return dia.weekday() < 5 and dia not in festivos(dia.year)
+
+
+def dia_habil(mes: date, numero: int) -> date:
+    """El día hábil `numero` del mes: el 7 de diciembre de 2026 es el jueves 10."""
+    dia, contados = primer_dia(mes), 0
+    while True:
+        if es_dia_habil(dia):
+            contados += 1
+            if contados == numero:
+                return dia
+        dia += timedelta(days=1)
+
+
+def sumar_dias_habiles(dia: date, cuantos: int) -> date:
+    """El día hábil que queda `cuantos` días hábiles después de `dia`."""
+    while cuantos > 0:
+        dia += timedelta(days=1)
+        if es_dia_habil(dia):
+            cuantos -= 1
+    return dia
+
+
+def plazo_aceptacion(periodo: date, registro) -> date | None:
+    """
+    Hasta qué día se aceptan o se rechazan los objetivos de ese mes, incluido.
+
+    El día antes de que empiece el mes: los de enero, hasta el 31 de diciembre.
+    Es el mismo día en que dejan de editarse, así que si People habilitó la
+    edición el plazo se corre hasta el fin de esa edición: el jefe todavía
+    puede corregir y quien recibe tiene que poder responder. Una edición sin
+    fecha no tiene fin mientras People no la cierre: ahí devuelve `None`.
+    """
+    plazo = ultimo_dia_para_editar(periodo)
+    if registro is None or not registro.edicion_habilitada:
+        return plazo
+    if registro.edicion_hasta is None:
+        return None
+    return max(plazo, registro.edicion_hasta)
+
+
+def plazo_carga(periodo: date) -> date:
+    """Hasta qué día se carga el cumplimiento de ese mes: el día hábil 5 del siguiente."""
+    return dia_habil(mes_siguiente(periodo), DIA_HABIL_CARGA)
+
+
+def plazo_aprobacion(periodo: date, cargado: date | None = None) -> date:
+    """
+    Hasta qué día se aprueba un resultado de ese mes, incluido.
+
+    El día hábil 7 del mes siguiente. Si se cargó o se corrigió tarde, quien
+    aprueba tiene al menos dos días hábiles desde la carga: si no, lo que se
+    cargue el día 8 quedaría aprobado sin que nadie alcance a mirarlo.
+    """
+    plazo = dia_habil(mes_siguiente(periodo), DIA_HABIL_APROBACION)
+    if cargado is not None:
+        plazo = max(plazo, sumar_dias_habiles(cargado, DIAS_HABILES_PARA_APROBAR))
+    return plazo
 
 
 # ── Cortes de tiempo (A8) ──────────────────────────────────────────────────

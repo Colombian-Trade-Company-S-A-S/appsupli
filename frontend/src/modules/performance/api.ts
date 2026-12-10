@@ -61,6 +61,12 @@ export interface Objetivo {
   estadoAceptacion: EstadoAceptacion | null;
   /** Si quien consulta puede aceptarlo o rechazarlo ahora (solo el colaborador). */
   puedeResponder: boolean;
+  /**
+   * Último día para aceptarlo o rechazarlo (`AAAA-MM-DD`), mientras está por
+   * aceptar: el día antes del mes, o el fin de la edición que habilitó People.
+   * Después lo acepta el sistema.
+   */
+  plazoRespuesta: string | null;
   /** Cada paso de la aceptación, del más viejo al más nuevo. */
   historial: PasoObjetivo[];
   resultado: Resultado | null;
@@ -104,8 +110,15 @@ export interface Resultado {
   estadoValidacion: EstadoValidacion;
   estadoValidacionLabel: string;
   validadoPor: number | null;
+  /** «Sistema» si lo aprobó el sistema porque venció el plazo. */
   validadoPorNombre: string;
   fechaValidacion: string | null;
+  /**
+   * Último día para aprobarlo (`AAAA-MM-DD`), mientras espera aprobación: el
+   * día hábil 7 del mes siguiente (lo cargado tarde, dos días hábiles después).
+   * Después lo aprueba el sistema.
+   */
+  plazoAprobacion: string | null;
   observacion: string;
   /** El comentario del jefe sobre lo cargado (aparte de la observación del colaborador). */
   feedback: string;
@@ -287,8 +300,8 @@ export interface ResumenModulo {
   equipo: number;
   equipoCompleto: number;
   equipoSinObjetivos: number;
-  /** Mis objetivos que esperan que los acepte o los rechace, por mes. */
-  porAceptar: ConteoMes[];
+  /** Mis objetivos que esperan que los acepte o los rechace, por mes, con su último día. */
+  porAceptar: Array<ConteoMes & { plazo: string | null }>;
   /** Los que mis directos rechazaron y esperan que yo los corrija, por mes. */
   rechazadosEquipo: ConteoMes[];
   capacidades: Capacidades;
@@ -356,18 +369,73 @@ export interface FilaPendiente {
   responsable: string;
   objetivos: number;
   detalle: string;
+  /** En «por aprobar»: el último día para aprobar; después lo aprueba el sistema. */
+  plazo?: string;
 }
+
+/** El primer paso que le falta a una persona del equipo; `al_dia` si no le falta nada. */
+export type EtapaEquipo = 'por_asignar' | 'por_aceptar' | 'por_cargar' | 'por_aprobar' | 'al_dia';
+
+/** Una persona del equipo con su avance en el mes, esté al día o no. */
+export interface FilaEquipo {
+  colaborador: number;
+  nombre: string;
+  cargo: string;
+  area: string;
+  jefe: string;
+  etapa: EtapaEquipo;
+  objetivos: number;
+  pesoAsignado: number;
+  /** Si sus objetivos suman 100%. */
+  completo: boolean;
+  aceptados: number;
+  porAceptar: number;
+  rechazados: number;
+  /** Los asignados antes de que existiera la aceptación: no se responden. */
+  sinAceptacion: number;
+  /** Con % de cumplimiento registrado (0 hasta que el mes termina). */
+  cargados: number;
+  sinEvidencia: number;
+  devueltos: number;
+  aprobados: number;
+  /** De los aprobados, los que aprobó el sistema porque venció el plazo. */
+  aprobadosPorSistema: number;
+  porAprobar: number;
+  /** Quién registra su cumplimiento: él, o su jefe con asesores y promotores. */
+  carga: string;
+  /** Quién aprueba su resultado. */
+  aprobador: string;
+}
+
+/** Hasta qué día va cada paso del mes, incluido (`AAAA-MM-DD`). */
+export interface PlazosMes {
+  /** Aceptar los objetivos; `null` si People abrió la edición sin fecha. */
+  aceptacion: string | null;
+  /** Si ese plazo lo corrió la edición que habilitó People (si no, es el día antes del mes). */
+  aceptacionPorEdicion: boolean;
+  /** Cargar el cumplimiento: día hábil 5 del mes siguiente. */
+  carga: string;
+  /** Aprobarlo: día hábil 7 del mes siguiente. */
+  aprobacion: string;
+}
+
+export type AlcancePendientes = 'compania' | 'equipo';
 
 export interface Pendientes {
   periodo: string;
   periodoLabel: string;
-  alcance: 'compania' | 'equipo';
+  alcance: AlcancePendientes;
+  /** Quien ve la compañía y además tiene equipo puede mirar solo el suyo. */
+  puedeElegirAlcance: boolean;
   personas: number;
   /** Hasta que el mes termina no hay resultados que cargar ni aprobar. */
   medicionIniciada: boolean;
+  plazos: PlazosMes;
   porAsignar: FilaPendiente[];
   porCargar: FilaPendiente[];
   porAprobar: FilaPendiente[];
+  /** Todas las personas, estén al día o no. */
+  equipo: FilaEquipo[];
 }
 
 export const performanceApi = {
@@ -406,15 +474,19 @@ export const performanceApi = {
     estado: Exclude<EstadoAceptacion, 'pendiente'>,
     motivo = '',
   ) => api.post<Objetivo>(`${RUTA}/objetivos/${objetivo}/responder`, { estado, motivo }),
-  pendientes: (periodo: string) => api.get<Pendientes>(`${RUTA}/pendientes`, { periodo }),
+  /** Sin `alcance` responde con lo que la persona ve por defecto (People y el CEO, la compañía). */
+  pendientes: (periodo: string, alcance?: AlcancePendientes) =>
+    api.get<Pendientes>(`${RUTA}/pendientes`, alcance ? { periodo, alcance } : { periodo }),
   /**
    * El Excel de seguimiento del mes en todos los módulos: objetivos y su
    * aceptación, cumplimiento, retos de Challenge, Valoración y Planner. Con
    * las mismas personas que se ven en Pendientes.
    */
-  descargarSeguimiento: (periodo: string) =>
+  descargarSeguimiento: (periodo: string, alcance?: AlcancePendientes) =>
     descargarArchivo(
-      `${RUTA}/seguimiento/exportar?periodo=${encodeURIComponent(periodo)}`,
+      `${RUTA}/seguimiento/exportar?periodo=${encodeURIComponent(periodo)}${
+        alcance ? `&alcance=${alcance}` : ''
+      }`,
       `seguimiento-${periodo}.xlsx`,
     ),
   acumulado: (corte: { tipo: TipoCorte; anio?: number; indice?: number }, top = false) =>
@@ -498,6 +570,10 @@ export const diaLegible = (dia: string) => {
   const [, mes, numero] = dia.split('-');
   return `${Number(numero)} de ${(MESES[Number(mes) - 1] ?? mes).toLowerCase()}`;
 };
+
+/** La fecha más cercana de una lista de `AAAA-MM-DD` (se ordenan como texto); sin fechas, nada. */
+export const fechaMasCercana = (fechas: Array<string | null | undefined>) =>
+  fechas.filter((fecha): fecha is string => !!fecha).sort()[0];
 
 /**
  * Si ya se puede cargar y aprobar el cumplimiento de ese mes: cuando terminó.

@@ -55,6 +55,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Acepta y aprueba lo que venció en Objetivos y KPIs antes de responder.
+    'apps.performance.middleware.PlazosMiddleware',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

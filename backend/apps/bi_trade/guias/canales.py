@@ -778,7 +778,7 @@ def metas(g: Guia, c):
             'Pero sin meta no hay contra qué medir: carga las metas del mes para que el '
             'cumplimiento tenga sentido.',
         )
-    if c['clave'] in ('claro', 'tmk'):
+    if c['clave'] in ('claro', 'tmk', 'falabella'):
         g.consejo(
             'Las metas del histórico conservan sus pesos',
             'Las metas de enero de 2025 a octubre de 2026 vienen del Power BI, donde se fijaron '

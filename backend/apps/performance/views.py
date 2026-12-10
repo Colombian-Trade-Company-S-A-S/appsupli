@@ -75,6 +75,7 @@ from .periodos import (
     mes_terminado,
     meses_del_rango,
     motivo_mes_sin_terminar,
+    plazo_aceptacion,
     primer_dia,
     puede_editarse,
     rango,
@@ -178,7 +179,12 @@ def _resultado_para_serializar(pk) -> Resultado:
     su autor por separado, y la consulta crecía con la historia del resultado.
     """
     return (
-        sin_fotos(Resultado.objects.select_related('cargado_por', 'validado_por', 'feedback_por'))
+        sin_fotos(
+            # El objetivo, por su mes: de ahí sale el plazo para aprobarlo.
+            Resultado.objects.select_related(
+                'objetivo', 'cargado_por', 'validado_por', 'feedback_por'
+            )
+        )
         .prefetch_related('evidencias', usuarios_sin_foto('historial__autor'))
         .get(pk=pk)
     )
@@ -337,7 +343,8 @@ def responder_objetivo(request, pk):
     corrige, vuelve a quedar por aceptar. Las reglas viven en `aceptacion.py`.
     """
     objetivo = _objetivo_visible(request, pk)
-    impedimento = por_que_no_responde(request.user, objetivo, timezone.localdate())
+    registro = Periodo.objects.filter(periodo=objetivo.periodo).first()
+    impedimento = por_que_no_responde(request.user, objetivo, timezone.localdate(), registro)
     if impedimento:
         if objetivo.colaborador_id != request.user.pk:
             raise PermissionDenied(impedimento)
@@ -566,15 +573,19 @@ def resumen(request):
     )
     ponderacion = _ponderacion(equipo, mes) if equipo else []
     mios = Objetivo.objects.filter(colaborador=request.user, periodo=mes)
-    # La aceptación se responde mientras el mes no termina: el en curso y los
-    # siguientes. Los de diciembre se asignan en noviembre, así que no basta
-    # con mirar el mes en curso.
-    abiertos = Q(periodo__gte=primer_dia(timezone.localdate()))
+    hoy = timezone.localdate()
+    # Lo que sigue por aceptar todavía está a tiempo: lo vencido ya lo aceptó
+    # el sistema (`PlazosMiddleware` corre antes que esta vista).
     por_aceptar = Objetivo.objects.filter(
-        abiertos, colaborador=request.user, estado_aceptacion=EstadoAceptacion.PENDIENTE
+        colaborador=request.user, estado_aceptacion=EstadoAceptacion.PENDIENTE
     )
+    # Lo rechazado solo se corrige mientras el mes se puede editar: el entrante,
+    # o uno que People reabrió. Los de diciembre se asignan en noviembre, así
+    # que no basta con mirar el mes en curso.
+    registros = {r.periodo: r for r in Periodo.objects.all()}
+    reabiertos = [periodo for periodo, r in registros.items() if excepcion_vigente(r, hoy)]
     rechazados_equipo = Objetivo.objects.filter(
-        abiertos,
+        Q(periodo__gte=mes_siguiente(hoy)) | Q(periodo__in=reabiertos),
         colaborador__manager=request.user,
         colaborador__is_active=True,
         estado_aceptacion=EstadoAceptacion.RECHAZADO,
@@ -593,8 +604,12 @@ def resumen(request):
             'equipo': len(equipo),
             'equipo_completo': sum(1 for fila in ponderacion if fila['completo']),
             'equipo_sin_objetivos': sum(1 for fila in ponderacion if fila['objetivos'] == 0),
-            # Mis objetivos que esperan que los acepte o los rechace.
-            'por_aceptar': _por_mes(por_aceptar),
+            # Mis objetivos que esperan que los acepte o los rechace, con el
+            # último día para hacerlo: después los acepta el sistema.
+            'por_aceptar': [
+                {**fila, 'plazo': plazo_aceptacion(fila['periodo'], registros.get(fila['periodo']))}
+                for fila in _por_mes(por_aceptar)
+            ],
             # Los que mis directos rechazaron y esperan que yo los corrija.
             'rechazados_equipo': _por_mes(rechazados_equipo),
             'capacidades': capacidades(request.user),
@@ -779,17 +794,7 @@ def validar_resultado(request, pk):
 
 def _registrar(resultado, accion: str, autor, comentario: str = '') -> None:
     """Deja el paso en el historial, con el % y las evidencias de ese momento."""
-    HistorialResultado.objects.create(
-        resultado=resultado,
-        accion=accion,
-        autor=autor,
-        comentario=comentario or '',
-        porcentaje_cumplimiento=resultado.porcentaje_cumplimiento,
-        evidencias=[
-            {'nombre': nombre, 'link_soporte': link}
-            for nombre, link in resultado.evidencias.values_list('nombre', 'link_soporte')
-        ],
-    )
+    HistorialResultado.registrar(resultado, accion, autor, comentario)
 
 
 def _poner_feedback(resultado, autor, texto: str) -> None:

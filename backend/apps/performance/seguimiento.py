@@ -14,7 +14,8 @@ evaluaciones de Valoración por responder y cómo va en Ejecución Planner.
     Planner     → quién se mide, si tiene su plan y su última semana
 
 Ve lo mismo que «Pendientes» de Objetivos y KPIs: People y el CEO la
-compañía; un líder, sus directos y los asesores que aprueba.
+compañía (o solo su equipo, con `?alcance=equipo`); un líder, todo su equipo
+hacia abajo.
 """
 from datetime import date
 from decimal import Decimal
@@ -87,7 +88,7 @@ def _texto_semana(resultado) -> str:
 def exportar_seguimiento(request):
     """`?periodo=2026-12`. El Excel de seguimiento del mes, de las personas que se ven."""
     mes = _a_mes(request.query_params.get('periodo'))
-    _, consulta = _personas_a_revisar(request.user)
+    _, consulta = _personas_a_revisar(request.user, request.query_params.get('alcance'))
     personas = list(
         consulta.select_related('area', 'manager')
         .defer('manager__foto')
@@ -174,14 +175,16 @@ def exportar_seguimiento(request):
         else:
             aceptacion = 'No aplica (asignados antes de la aceptación)'
 
-        cargados = aprobados = 0
+        cargados = aprobados = por_sistema = 0
         for objetivo in objetivos:
             resultado = getattr(objetivo, 'resultado', None)
             cargado = resultado is not None and resultado.porcentaje_cumplimiento is not None
+            aprobado = cargado and resultado.estado_validacion == EstadoValidacion.VALIDADO
+            # Aprobado sin quien lo aprobara: lo aprobó el sistema al vencer el plazo.
+            del_sistema = aprobado and resultado.validado_por_id is None
             cargados += cargado
-            aprobados += bool(
-                cargado and resultado.estado_validacion == EstadoValidacion.VALIDADO
-            )
+            aprobados += aprobado
+            por_sistema += del_sistema
             filas_objetivos.append(
                 {
                     **ficha,
@@ -197,7 +200,9 @@ def exportar_seguimiento(request):
                         float(resultado.porcentaje_cumplimiento) if cargado else None
                     ),
                     'validacion': (
-                        EstadoValidacion(resultado.estado_validacion).label
+                        'Aprobado por el sistema (venció el plazo)'
+                        if del_sistema
+                        else EstadoValidacion(resultado.estado_validacion).label
                         if cargado
                         else 'Sin cargar'
                     ),
@@ -214,6 +219,8 @@ def exportar_seguimiento(request):
             cumplimiento = 'Se carga cuando termine el mes'
         else:
             cumplimiento = f'Cargado {cargados} de {len(objetivos)} · aprobado {aprobados}'
+            if por_sistema:
+                cumplimiento += f' ({por_sistema} por el sistema)'
             if cargados < len(objetivos):
                 pendientes.append(
                     f'Cumplimiento: {len(objetivos) - cargados} objetivo(s) sin cargar'

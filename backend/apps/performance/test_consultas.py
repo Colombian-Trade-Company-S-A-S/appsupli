@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.core.consultas import Medicion, mismo_costo
 from apps.performance.models import (
     AccionHistorial,
+    EstadoAceptacion,
     EstadoValidacion,
     Evidencia,
     HistorialResultado,
@@ -44,6 +45,10 @@ def medir(usuario, ruta: str) -> Medicion:
 
 def con_resultado(objetivo: Objetivo, jefe) -> Objetivo:
     """Un objetivo con todo lo que se serializa: resultado, evidencia, historial y feedback."""
+    # Aceptado, como queda todo objetivo de un mes que ya empezó: si siguiera
+    # por aceptar, lo aceptaría el sistema en la consulta que se está midiendo.
+    objetivo.estado_aceptacion = EstadoAceptacion.ACEPTADO
+    objetivo.save(update_fields=['estado_aceptacion'])
     resultado = Resultado.objects.create(
         objetivo=objetivo,
         resultado_ejecutado=Decimal('1'),

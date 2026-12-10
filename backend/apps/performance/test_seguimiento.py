@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.accounts.models import Application
 from apps.challenge.models import Alcance, EstadoReto, Participacion, Reto
 from apps.performance.models import EstadoAceptacion
-from apps.performance.periodos import primer_dia
+from apps.performance.periodos import mes_siguiente, primer_dia
 from apps.performance.seguimiento import retos_del_mes
 from apps.performance.tests import RUTA, cliente_de, crear_usuario, objetivo_de
 from apps.valoracion.models import Assignment, AssignmentStatus, Cycle, CycleStatus
@@ -127,17 +127,19 @@ def test_el_seguimiento_junta_lo_pendiente_de_todos_los_modulos(equipo, people):
 
 
 def test_objetivos_por_aceptar_y_rechazados_salen_como_pendientes(equipo, people):
+    # Del mes entrante: los del mes en curso ya los aceptó el sistema (venció el plazo).
+    entrante = mes_siguiente(EN_CURSO)
     jefe, julian, daniel = equipo
-    objetivo_de(julian, jefe, '100', periodo=EN_CURSO, estado_aceptacion=EstadoAceptacion.PENDIENTE)
-    objetivo_de(daniel, jefe, '60', periodo=EN_CURSO, estado_aceptacion=EstadoAceptacion.RECHAZADO)
+    objetivo_de(julian, jefe, '100', periodo=entrante, estado_aceptacion=EstadoAceptacion.PENDIENTE)
+    objetivo_de(daniel, jefe, '60', periodo=entrante, estado_aceptacion=EstadoAceptacion.RECHAZADO)
 
-    resumen = {fila['Nombre']: fila for fila in _hoja(_descargar(people), 'Resumen')}
+    resumen = {fila['Nombre']: fila for fila in _hoja(_descargar(people, entrante), 'Resumen')}
 
     assert resumen[julian.full_name]['Aceptación'] == 'Faltan 1 por aceptar'
     assert 'Objetivos: 1 por aceptar' in resumen[julian.full_name]['Pendientes']
     assert resumen[daniel.full_name]['Asignación'] == 'Incompletos: suman 60%'
     assert 'el jefe debe corregirlos' in resumen[daniel.full_name]['Pendientes']
-    objetivos = _hoja(_descargar(people), 'Objetivos')
+    objetivos = _hoja(_descargar(people, entrante), 'Objetivos')
     assert {f['Aceptación'] for f in objetivos} == {'Por aceptar', 'Rechazado'}
 
 

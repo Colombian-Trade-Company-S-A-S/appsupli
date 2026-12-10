@@ -3894,6 +3894,40 @@ def test_el_tablero_de_falabella_cuenta_todo_aunque_no_tenga_meta(
     assert totales['inventarioUnidades'] == 12
 
 
+def test_la_meta_falabella_del_historico_vale_los_pesos_con_que_se_fijo(
+    app_bi_trade, catalogo_falabella
+):
+    """Como en Claro y Tmk: el Power BI fijó la meta en pesos, con unidades partidas."""
+    tienda, audifonos = catalogo_falabella
+    # 0,65 unidades a 143.000 = 92.597 pesos; la unidad se guarda redondeada (mínimo 1).
+    meta = MetaComercialFalabella.objects.create(
+        id_producto=audifonos, id_punto_venta=tienda, fecha_meta=date(2026, 3, 1),
+        meta_cantidad=1, meta_dinero_fija=92_597,
+    )
+    # Abril no tiene pesos fijados: unidades × precio, como siempre.
+    _meta_falabella(tienda, audifonos, unidades=2, fecha=date(2026, 4, 1))
+    editor = _editor(app_bi_trade)
+
+    marzo = editor.get('/api/bi-trade/falabella/avance-mensual?anio=2026&mes=3').json()
+    assert (marzo['totales']['metaDinero'], marzo['totales']['metaCantidad']) == (92_597, 1)
+    abril = editor.get('/api/bi-trade/falabella/avance-mensual?anio=2026&mes=4').json()
+    assert abril['totales']['metaDinero'] == 500_000
+
+    metas = {m['fechaMeta']: m for m in editor.get('/api/bi-trade/falabella/metas').json()['items']}
+    assert metas['2026-03-01']['metaDinero'] == 92_597
+    assert metas['2026-04-01']['metaDinero'] == 500_000
+    assert MetaComercialFalabella.objects.get(pk=meta.pk).meta_dinero == 92_597
+
+    # Cambiarle las unidades le quita los pesos fijados.
+    cambio = editor.patch(
+        f'/api/bi-trade/falabella/metas/{meta.pk}', {'metaCantidad': 3}, format='json'
+    )
+    assert cambio.status_code == 200, cambio.data
+    assert cambio.json()['metaDinero'] == 3 * 250_000
+    meta.refresh_from_db()
+    assert meta.meta_dinero_fija is None
+
+
 def test_las_tablas_y_llaves_de_falabella_terminan_en_falabella():
     modelos = (
         PuntoVentaFalabella,
