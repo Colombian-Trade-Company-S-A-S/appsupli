@@ -60,6 +60,7 @@ export const PERFILES: Record<
     conPuntos: boolean;
     catalogoHc?: boolean;
     metaPorPunto?: boolean;
+    exportaPuntosVenta?: boolean;
   }
 > = {
   claro: {
@@ -77,12 +78,14 @@ export const PERFILES: Record<
     conPuntos: false,
     catalogoHc: true,
     metaPorPunto: true,
+    exportaPuntosVenta: true,
   },
   falabella: {
     titulo: 'Informe de Ventas Falabella',
     nombreCanal: 'Falabella',
     hojas: ['mes', 'dia'],
     conPuntos: false,
+    exportaPuntosVenta: true,
   },
   tmk: {
     titulo: 'Informe Tmk Ecommerce Claro',
@@ -125,6 +128,8 @@ export interface FuenteDatos {
    * unidades. Solo HC: no hay meta de unidades ni por producto que mostrar.
    */
   metaPorPunto?: boolean;
+  /** Si la tabla de puntos de venta tiene «Exportar Excel»: HC y Falabella. */
+  exportaPuntosVenta?: boolean;
   avanceMensual: (filtros: FiltrosAvance) => Promise<AvanceMensual>;
   cumplimientoDiario: (filtros: FiltrosDia) => Promise<CumplimientoDiario>;
   tickets: (filtros: FiltrosConcurso) => Promise<Concurso>;

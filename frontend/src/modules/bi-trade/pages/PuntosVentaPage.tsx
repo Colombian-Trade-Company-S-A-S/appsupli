@@ -90,8 +90,8 @@ export default function PuntosVentaPage() {
         )}
         <BotonesExcel
           recurso="puntosVenta"
-          // Solo HC exporta su catálogo; con la misma búsqueda que la tabla.
-          filtrosExport={fuente.catalogoHc ? { search: buscar || undefined } : undefined}
+          // HC y Falabella exportan su catálogo, con la misma búsqueda que la tabla.
+          filtrosExport={fuente.exportaPuntosVenta ? { search: buscar || undefined } : undefined}
         />
         {puedeEditar && (
           <Button

@@ -18,7 +18,7 @@ from rest_framework import status
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.core.excel import Columna
+from apps.core.excel import Columna, ColumnaExport
 
 from .api_permissions import CanManageData, HasBiTradeApp
 from .canales import FALABELLA
@@ -279,6 +279,14 @@ class PuntoVentaFalabellaViewSet(_PlantillaFalabella, PuntoVentaViewSet):
     serializer_class = PuntoVentaFalabellaSerializer
     nombre_plural = 'los puntos de venta Falabella'
     archivo_plantilla = 'plantilla-puntos-venta-falabella'
+    archivo_exportacion = 'puntos-venta-falabella'
+    columnas_exportacion = [
+        ColumnaExport('Código punto de venta', 'id_punto_venta'),
+        ColumnaExport('Punto de venta', 'nombre_pdv'),
+        ColumnaExport('Regional', 'regional'),
+        ColumnaExport('Materiales', 'materiales'),
+        ColumnaExport('Ventas registradas', 'conteo_ventas', 'entero'),
+    ]
     columnas_excel = [
         Columna('id_punto_venta_falabella', ayuda='Código de la tienda. Máximo 60 caracteres.',
                 ejemplo='FAL-201'),

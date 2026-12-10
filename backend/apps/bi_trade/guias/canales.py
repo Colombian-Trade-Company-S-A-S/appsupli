@@ -718,6 +718,13 @@ def puntos_de_venta(g: Guia, c):
         'Para crear o actualizar muchos a la vez, usa la plantilla de Excel. Un punto solo se '
         'puede eliminar si no tiene ventas registradas.'
     )
+    if c['clave'] in ('hc', 'falabella'):
+        g.p(
+            '<b>«Exportar Excel»</b> baja la lista de puntos de venta con su código, nombre, '
+            'regional, materiales' + (', categoría' if c['clave'] == 'hc' else '')
+            + ' y cuántas ventas tiene registradas. Si escribiste algo en el buscador, baja '
+            'solo lo que coincide.'
+        )
 
 
 def metas(g: Guia, c):

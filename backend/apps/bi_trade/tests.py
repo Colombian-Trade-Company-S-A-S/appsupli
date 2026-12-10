@@ -3933,6 +3933,28 @@ def test_los_tres_canales_no_se_mezclan(app_bi_trade, catalogo_hc, catalogo_fala
     assert [p['idPuntoVenta'] for p in tiendas] == ['FAL-201']
 
 
+def test_los_puntos_de_venta_de_falabella_se_exportan_en_excel(app_bi_trade, catalogo_falabella):
+    """Cualquiera que ve la tabla la descarga, con la misma búsqueda de la pantalla."""
+    tienda, audifonos = catalogo_falabella
+    PuntoVentaFalabella.objects.create(id_punto_venta='FAL-202', nombre_pdv='Falabella Santafé')
+    _venta_falabella(tienda, audifonos, 2)
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    def exportar(**filtros):
+        respuesta = cliente.get('/api/bi-trade/falabella/puntos-venta/exportar', filtros)
+        assert respuesta.status_code == 200
+        assert 'filename="puntos-venta-falabella-' in respuesta['Content-Disposition']
+        filas = [[c.value for c in fila] for fila in _hoja_de(respuesta).active.iter_rows()]
+        return [dict(zip(filas[0], fila, strict=True)) for fila in filas[1:]]
+
+    puntos = {p['Código punto de venta']: p for p in exportar()}
+    assert set(puntos) == {'FAL-201', 'FAL-202'}
+    assert puntos['FAL-201']['Punto de venta'] == 'Falabella Andino'
+    assert puntos['FAL-201']['Regional'] == RegionalFalabella.ZONA_NORTE
+    assert puntos['FAL-201']['Ventas registradas'] == 1
+    assert [p['Código punto de venta'] for p in exportar(search='Santaf')] == ['FAL-202']
+
+
 def test_la_cuota_y_el_dia_de_falabella(app_bi_trade, catalogo_falabella):
     tienda, audifonos = catalogo_falabella
     # 25 × 250.000 en marzo de 2026, que tiene 25 días hábiles.
