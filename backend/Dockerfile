@@ -32,7 +32,9 @@ USER app
 EXPOSE 8000
 
 # Cada arranque se asegura de que exista el schema (DB_SCHEMA), aplica las
-# migraciones pendientes y después levanta gunicorn en el puerto que diga
-# Render. El timeout de 120 s es por la importación del informe del ERP, que
-# trae miles de filas.
-CMD ["sh", "-c", "python manage.py crear_schema && python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --timeout 120 --access-logfile -"]
+# migraciones si hay pendientes y después levanta gunicorn en el puerto que
+# diga Render. Schema y migraciones van en un solo comando (`preparar_base`):
+# cada `manage.py` carga Django entero, y en el plan gratis (una décima de
+# CPU) eso se repite también cada vez que el servicio despierta. El timeout de
+# 120 s es por la importación del informe del ERP, que trae miles de filas.
+CMD ["sh", "-c", "python manage.py preparar_base && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --timeout 120 --access-logfile -"]

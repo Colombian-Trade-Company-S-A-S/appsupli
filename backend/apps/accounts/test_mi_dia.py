@@ -32,7 +32,7 @@ def test_el_mes_se_cuenta_en_dias_habiles_de_oficina():
     assert dia_habil_del_mes(date(2026, 12, 8))['es_habil'] is False
 
 
-def test_los_objetivos_por_aceptar_aparecen_con_su_plazo(equipo):
+def test_los_objetivos_por_aceptar_aparecen_con_su_plazo(equipo):  # noqa: F811 — fixture
     jefe, julian, _daniel = equipo
     hoy = timezone.localdate()
     objetivo_de(julian, jefe, 100, periodo=mes_siguiente(hoy))
@@ -46,7 +46,7 @@ def test_los_objetivos_por_aceptar_aparecen_con_su_plazo(equipo):
     assert 'objetivos-por-aceptar' not in _pendientes(jefe)
 
 
-def test_los_resultados_por_aprobar_le_salen_a_quien_aprueba(equipo):
+def test_los_resultados_por_aprobar_le_salen_a_quien_aprueba(equipo):  # noqa: F811 — fixture
     jefe, julian, _daniel = equipo
     mes = mes_anterior(primer_dia(timezone.localdate()))
     objetivo = objetivo_de(julian, jefe, 100, periodo=mes)
@@ -60,14 +60,14 @@ def test_los_resultados_por_aprobar_le_salen_a_quien_aprueba(equipo):
     assert 'resultados-por-aprobar' not in _pendientes(julian)
 
 
-def test_sin_la_app_no_hay_pendientes_de_la_app(app_performance):
+def test_sin_la_app_no_hay_pendientes_de_la_app(app_performance):  # noqa: F811 — fixture
     jefe = crear_usuario('otro-jefe@supli.tech')
     colaborador = crear_usuario('sin-app@supli.tech', jefe=jefe)
     objetivo_de(colaborador, jefe, 100, periodo=mes_siguiente(timezone.localdate()))
     assert _pendientes(colaborador) == {}
 
 
-def test_me_trae_al_jefe_con_su_cargo(equipo):
+def test_me_trae_al_jefe_con_su_cargo(equipo):  # noqa: F811 — fixture
     jefe, julian, _daniel = equipo
     datos = cliente_de(julian).get('/api/auth/me').json()
     assert datos['manager'] == {

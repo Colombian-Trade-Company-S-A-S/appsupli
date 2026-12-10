@@ -21,8 +21,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from openpyxl import load_workbook
-
 from .catalogo_reporte import nombre_propio
 
 #: La tienda a la que va una fila sin `EAN Tienda` (o sin `EAN Ubicación`).
@@ -128,6 +126,8 @@ def _hoja(archivo, columnas: tuple[str, ...]):
     Exige `columnas`; las demás se buscan con `encabezados.get`. Cierra el
     libro al salir.
     """
+    from openpyxl import load_workbook  # pesa: solo al leer un archivo
+
     try:
         libro = load_workbook(archivo, data_only=True, read_only=True)
     except Exception as exc:  # noqa: BLE001 — openpyxl lanza de todo con archivos corruptos

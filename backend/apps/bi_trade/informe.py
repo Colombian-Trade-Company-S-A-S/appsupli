@@ -18,8 +18,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from openpyxl import load_workbook
-
 #: La hoja con los datos. Se busca sin distinguir mayúsculas («Base», «base»).
 NOMBRE_HOJA = 'base'
 
@@ -113,6 +111,8 @@ def leer_informe(archivo) -> Lectura:
     No mira todavía si el producto o el punto de venta existen: eso lo decide
     quien importa, que es el que sabe qué hay en la base.
     """
+    from openpyxl import load_workbook  # pesa: solo al leer un archivo
+
     try:
         # `read_only` para no cargar 11.000 filas a memoria y `data_only` para
         # leer el resultado de las fórmulas, no su texto.

@@ -8,19 +8,29 @@ plantilla nunca se desincroniza de lo que el importador acepta.
 Nació en BI Trade y vive en `core` desde que Supli Performance carga objetivos
 con el mismo formato: es la misma plantilla, con otras columnas.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from typing import TYPE_CHECKING
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
-from openpyxl.worksheet.datavalidation import DataValidation
+# openpyxl pesa: se importa dentro de cada función que arma o lee un libro, no
+# al cargar el módulo. Así no se paga en cada arranque del servidor (que en el
+# plan gratis de Render se repite cada vez que despierta), solo al usarlo.
+if TYPE_CHECKING:
+    from openpyxl import Workbook
 
-# Encabezado de la plantilla: gris oscuro con letra blanca.
-RELLENO_ENCABEZADO = PatternFill('solid', fgColor='1F2937')
-LETRA_ENCABEZADO = Font(color='FFFFFF', bold=True)
+
+def _encabezado(celda, centrado: bool = True) -> None:
+    """Encabezado de la plantilla y de los listados: gris oscuro con letra blanca."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    celda.fill = PatternFill('solid', fgColor='1F2937')
+    celda.font = Font(color='FFFFFF', bold=True)
+    if centrado:
+        celda.alignment = Alignment(horizontal='center', vertical='center')
 
 
 def _a_bytes(libro: Workbook) -> bytes:
@@ -135,6 +145,11 @@ def construir_plantilla(
     registros, en lugar de la fila de ejemplo: es para completar un dato que
     falta —el precio, por ejemplo— y volver a subirla tal cual.
     """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+
     libro = Workbook()
 
     hoja = libro.active
@@ -142,9 +157,7 @@ def construir_plantilla(
 
     for indice, columna in enumerate(columnas, start=1):
         celda = hoja.cell(row=1, column=indice, value=columna.nombre)
-        celda.fill = RELLENO_ENCABEZADO
-        celda.font = LETRA_ENCABEZADO
-        celda.alignment = Alignment(horizontal='center', vertical='center')
+        _encabezado(celda)
         hoja.column_dimensions[get_column_letter(indice)].width = max(len(columna.nombre) + 6, 18)
 
         if filas is not None:
@@ -202,8 +215,7 @@ def construir_plantilla(
     encabezados = ['Columna', 'Tipo', '¿Obligatoria?', 'Detalle']
     for indice, texto in enumerate(encabezados, start=1):
         celda = guia.cell(row=7, column=indice, value=texto)
-        celda.fill = RELLENO_ENCABEZADO
-        celda.font = LETRA_ENCABEZADO
+        _encabezado(celda, centrado=False)
 
     for numero, columna in enumerate(columnas, start=8):
         guia.cell(row=numero, column=1, value=columna.nombre)
@@ -226,6 +238,8 @@ def leer_archivo(archivo, columnas: list[Columna]) -> tuple[list[dict], list[dic
     Las columnas se localizan por el texto del encabezado, no por su posición:
     reordenar las columnas en Excel no debe romper la importación.
     """
+    from openpyxl import load_workbook
+
     try:
         # `read_only` lee la hoja en streaming, sin armar cada celda con su
         # estilo: con miles de filas es varias veces más rápido.
@@ -315,11 +329,11 @@ _FORMATOS = {
 
 def _escribir_hoja(hoja, columnas: list[ColumnaExport], filas: list[dict]) -> None:
     """Encabezado, datos, formatos y autofiltro de una hoja."""
+    from openpyxl.utils import get_column_letter
+
     for indice, columna in enumerate(columnas, start=1):
         celda = hoja.cell(row=1, column=indice, value=columna.nombre)
-        celda.fill = RELLENO_ENCABEZADO
-        celda.font = LETRA_ENCABEZADO
-        celda.alignment = Alignment(horizontal='center', vertical='center')
+        _encabezado(celda)
         hoja.column_dimensions[get_column_letter(indice)].width = columna.ancho or max(
             len(columna.nombre) + 4, 16
         )
@@ -357,6 +371,8 @@ def construir_export_multihoja(
     por regional y por punto de venta— y tenerlas en un solo archivo evita
     descargar tres.
     """
+    from openpyxl import Workbook
+
     libro = Workbook()
     # `Workbook()` ya trae una hoja: la primera se reutiliza y el resto se crea,
     # así no queda una «Sheet» vacía al final del archivo.

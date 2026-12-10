@@ -10,7 +10,6 @@ from django.http import HttpResponse
 from rest_framework.decorators import api_view, permission_classes
 
 from .api_permissions import HasBiTradeApp
-from .guias import nombre_ascii, nombre_de, pdf_de
 
 
 def vista_guia(informe: str):
@@ -19,6 +18,10 @@ def vista_guia(informe: str):
     @api_view(['GET'])
     @permission_classes([HasBiTradeApp])
     def guia(request):
+        # Las guías arrastran reportlab, que pesa: se carga al pedir la
+        # primera, no en cada arranque del servidor.
+        from .guias import nombre_ascii, nombre_de, pdf_de
+
         respuesta = HttpResponse(pdf_de(informe), content_type='application/pdf')
         # `filename` sin tildes para cualquier navegador; `filename*` con ellas.
         respuesta['Content-Disposition'] = (
