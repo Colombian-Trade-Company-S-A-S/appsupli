@@ -16,6 +16,7 @@ export * from './input';
 export * from './input-group';
 export * from './item';
 export * from './PasswordInput';
+export * from './popover';
 export * from './label';
 export * from './separator';
 export * from './sheet';

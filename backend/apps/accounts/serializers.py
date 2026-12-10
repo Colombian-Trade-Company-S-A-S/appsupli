@@ -73,6 +73,8 @@ class UserSerializer(serializers.ModelSerializer):
     roles = serializers.SlugRelatedField(slug_field='code', many=True, read_only=True)
     area = serializers.CharField(source='area.name', read_only=True, default='')
     manager_name = serializers.CharField(source='manager.full_name', read_only=True, default='')
+    # El jefe con su foto y su cargo, para «Tu lugar en el equipo» del perfil.
+    manager = serializers.SerializerMethodField()
     team_count = serializers.SerializerMethodField()
     aviso_app = serializers.CharField(read_only=True, allow_null=True)
     # La foto de perfil, relativa a la raíz de la API; null si no tiene.
@@ -102,7 +104,10 @@ class UserSerializer(serializers.ModelSerializer):
             'punto_venta',
             'pais',
             'manager_name',
+            'manager',
             'team_count',
+            'last_login_at',
+            'sincronizado_odoo_at',
             'theme',
             'accent',
             'radius',
@@ -122,6 +127,20 @@ class UserSerializer(serializers.ModelSerializer):
         from .fotos import ruta_de_foto  # noqa: PLC0415 — fotos importa este módulo
 
         return ruta_de_foto(obj)
+
+    def get_manager(self, obj: User) -> dict | None:
+        from .fotos import ruta_de_foto  # noqa: PLC0415 — fotos importa este módulo
+
+        jefe = obj.manager
+        if jefe is None:
+            return None
+        return {
+            'id': jefe.pk,
+            'full_name': jefe.full_name,
+            'first_name': jefe.first_name,
+            'position': jefe.position,
+            'foto': ruta_de_foto(jefe),
+        }
 
     def get_usa_contrasena(self, obj: User) -> bool:
         return contrasena_permitida(obj.email or '')

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { authApi, prepararFoto, urlFotoDe, useAuth } from '@/core/auth';
 import { ApiError } from '@/shared/api/http-client';
 import { Avatar, AvatarFallback, AvatarImage, Button, Spinner } from '@/shared/components/ui';
+import { cn } from '@/shared/lib/utils';
 
 /**
  * La foto del perfil con su botón para cambiarla, montado en la esquina.
@@ -13,7 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage, Button, Spinner } from '@/shared/c
  * escribe también en el empleado de Odoo. Si Odoo falla, la foto queda igual
  * en appSupli y se avisa.
  */
-export function CambiarFoto() {
+export function CambiarFoto({ className }: { className?: string }) {
   const { user, setUser } = useAuth();
   const entrada = useRef<HTMLInputElement>(null);
 
@@ -35,8 +36,12 @@ export function CambiarFoto() {
   if (!user) return null;
 
   return (
-    <div className="relative shrink-0">
-      <Avatar className="size-28 ring-4 ring-background sm:size-32">
+    <div className={cn('relative shrink-0', className)}>
+      {/* Mismo nombre de transición que la foto del inicio: viaja entre las dos. */}
+      <Avatar
+        className="size-28 ring-4 ring-card sm:size-32"
+        style={{ viewTransitionName: 'avatar-usuario' }}
+      >
         <AvatarImage src={urlFotoDe(user)} alt={`Foto de ${user.fullName}`} />
         <AvatarFallback className="text-4xl">
           {user.firstName.charAt(0).toUpperCase()}
@@ -49,7 +54,7 @@ export function CambiarFoto() {
       )}
       <Button
         size="icon-sm"
-        className="absolute right-1 bottom-1 rounded-full shadow-md ring-2 ring-background"
+        className="absolute right-1 bottom-1 rounded-full shadow-md ring-2 ring-card"
         disabled={subir.isPending}
         onClick={() => entrada.current?.click()}
         aria-label={user.foto ? 'Cambiar foto' : 'Subir foto'}

@@ -487,3 +487,147 @@
     animation: none;
   }
 }
+
+/* ── Detalles del shell (login, barra de arriba, menú, inicio y perfil) ─────
+   Todo con transform y opacity, que mueve la tarjeta de video y no el
+   procesador; y todo se apaga si la persona pidió menos movimiento. */
+
+/* Aurora del panel del login: manchas de luz que derivan muy despacio. */
+@keyframes aurora-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-12%, 8%, 0) scale(1.15);
+  }
+}
+@keyframes aurora-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(10%, -10%, 0) scale(0.9);
+  }
+}
+@utility animate-aurora-a {
+  animation: aurora-a 22s ease-in-out infinite;
+}
+@utility animate-aurora-b {
+  animation: aurora-b 28s ease-in-out infinite;
+}
+
+/* La sacudida del formulario cuando la clave no es. */
+@keyframes sacudida {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+@utility animate-sacudida {
+  animation: sacudida 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Entrada en cascada: cada pieza lleva su `--i` y sale un poco después. */
+@utility animate-cascada {
+  animation: entrada-pagina 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* La barra de carga: avanza rápido al principio y cada vez más lento. */
+@keyframes barra-avanza {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
+/* La barra de arriba: transparente en el tope y con fondo al bajar. El fondo
+   va en un pseudo-elemento y solo se anima su opacidad, al ritmo del scroll y
+   sin JavaScript. Donde el navegador no lo soporta, se ve siempre con fondo,
+   como antes. */
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.cabecera-dinamica::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in oklch, var(--background) 88%, transparent);
+  box-shadow: 0 8px 24px -18px rgb(10 8 24 / 0.45);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+@supports (animation-timeline: scroll()) {
+  .cabecera-dinamica::before {
+    animation: aparece linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 48px;
+  }
+}
+
+/* Transición entre pantallas (View Transitions): la foto viaja del login al
+   saludo y el resto se funde. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+::view-transition-group(avatar-usuario) {
+  animation-duration: 450ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-a,
+  .animate-aurora-b,
+  .animate-sacudida,
+  .animate-cascada {
+    animation: none;
+  }
+  .cabecera-dinamica::before {
+    animation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* La campana se mueve una vez cuando llega algo pendiente. */
+@keyframes campanazo {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15%,
+  45% {
+    transform: rotate(14deg);
+  }
+  30%,
+  60% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(5deg);
+  }
+}

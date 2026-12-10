@@ -6,6 +6,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .mi_dia import mi_dia
 from .microsoft import TokenMicrosoftInvalido, correo_del_token, validar_id_token
 from .models import User
 from .serializers import (
@@ -95,6 +96,20 @@ class MeView(APIView):
     @extend_schema(responses=UserSerializer)
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+
+class MiDiaView(APIView):
+    """
+    GET /api/auth/me/dia → el día hábil del mes y los pendientes de la persona.
+
+    Una sola consulta para la campana, los contadores del menú y el inicio
+    (ver `mi_dia.py`).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(mi_dia(request.user))
 
 
 class MiEquipoView(APIView):

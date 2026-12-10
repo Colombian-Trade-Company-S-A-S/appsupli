@@ -26,7 +26,7 @@ export default function MicrosoftCallbackPage() {
     enCurso
       .then((idToken) => {
         if (!idToken) {
-          navigate('/login', { replace: true });
+          void navigate('/login', { replace: true, viewTransition: true });
           return;
         }
         return loginMicrosoft(idToken);

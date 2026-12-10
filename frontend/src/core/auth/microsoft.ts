@@ -39,10 +39,20 @@ function msal(): Promise<PublicClientApplication> {
   return instancia;
 }
 
-/** Lleva a la pantalla de Microsoft. La página se va: no hay nada después. */
-export async function irAMicrosoft() {
+/**
+ * Lleva a la pantalla de Microsoft. La página se va: no hay nada después.
+ *
+ * Con `correo` (el «Continuar como…» del login) Microsoft ya sabe con qué
+ * cuenta entrar y, si su sesión sigue abierta, no pregunta nada. Sin él,
+ * siempre deja elegir la cuenta.
+ */
+export async function irAMicrosoft(correo?: string) {
   const app = await msal();
-  await app.loginRedirect({ scopes: ALCANCES, prompt: 'select_account' });
+  await app.loginRedirect(
+    correo
+      ? { scopes: ALCANCES, loginHint: correo }
+      : { scopes: ALCANCES, prompt: 'select_account' },
+  );
 }
 
 /** Al volver de Microsoft: el id_token, o `null` si no se venía de allá. */

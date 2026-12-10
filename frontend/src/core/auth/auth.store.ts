@@ -5,6 +5,7 @@ import { useAppearanceStore } from '@/shared/hooks';
 import { authApi } from './auth.api';
 import { olvidarCuentaMicrosoft } from './microsoft';
 import type { LoginCredentials, LoginResponse, User } from './types';
+import { guardarUltimaCuenta, type UltimaCuenta } from './ultimaCuenta';
 
 type Status = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -29,9 +30,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'idle',
   error: null,
 
-  login: (credentials) => iniciarSesion(() => authApi.login(credentials)),
+  login: (credentials) => iniciarSesion(() => authApi.login(credentials), 'contrasena'),
 
-  loginMicrosoft: (idToken) => iniciarSesion(() => authApi.microsoft(idToken)),
+  loginMicrosoft: (idToken) => iniciarSesion(() => authApi.microsoft(idToken), 'microsoft'),
 
   async logout() {
     try {
@@ -73,12 +74,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 }));
 
 /** Igual entre por contraseña o por Microsoft: guarda la sesión o deja el error. */
-async function iniciarSesion(pedir: () => Promise<LoginResponse>) {
+async function iniciarSesion(pedir: () => Promise<LoginResponse>, metodo: UltimaCuenta['metodo']) {
   useAuthStore.setState({ status: 'loading', error: null });
   try {
     const { accessToken, refreshToken, user } = await pedir();
     tokenStorage.set(accessToken, refreshToken);
     aplicarApariencia(user);
+    guardarUltimaCuenta(user, metodo);
     useAuthStore.setState({ user, status: 'authenticated', error: null });
   } catch (error) {
     tokenStorage.clear();

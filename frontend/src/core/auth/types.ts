@@ -16,6 +16,16 @@ export interface Application {
 
 import type { Accent, Radius, Theme } from '@/shared/hooks';
 
+/** El jefe directo, para «Tu lugar en el equipo» del perfil. */
+export interface Jefe {
+  id: number;
+  fullName: string;
+  firstName: string;
+  position: string;
+  /** La foto de perfil, relativa a la raíz de la API; null si no tiene. */
+  foto: string | null;
+}
+
 export interface User {
   id: number;
   email: string;
@@ -34,6 +44,12 @@ export interface User {
   puntoVenta: string;
   /** Jefe directo, vacío si no tiene. */
   managerName: string;
+  /** El jefe directo con su foto y su cargo; `null` si no tiene. */
+  manager: Jefe | null;
+  /** Cuándo inició la sesión actual. */
+  lastLoginAt: string | null;
+  /** La última vez que sus datos llegaron de Odoo. */
+  sincronizadoOdooAt: string | null;
   /** Personas activas a su cargo. */
   teamCount: number;
   avatarUrl: string;

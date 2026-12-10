@@ -17,7 +17,7 @@ import {
 import { COMANDOS_POR_APP, cumpleRequisito } from './comandos';
 
 /** Mac usa ⌘, el resto Ctrl. Se decide una vez, no en cada render. */
-const esMac =
+export const esMac =
   typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform ?? '');
 
 export const TECLA_PALETA = esMac ? '⌘K' : 'Ctrl K';
