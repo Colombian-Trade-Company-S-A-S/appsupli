@@ -77,6 +77,8 @@ const fechaHora = (valor: string | null) =>
 const fechaCorta = (valor: string | null) =>
   valor ? new Date(valor).toLocaleDateString('es-CO', { dateStyle: 'medium' }) : 'Nunca';
 
+const hora = (valor: string) => new Date(valor).toLocaleTimeString('es-CO', { timeStyle: 'short' });
+
 type Persona = Pick<AdminUser, 'foto' | 'fullName' | 'firstName' | 'destacado'>;
 
 /** La foto de alguien, o la inicial de su nombre si no tiene. */
@@ -401,7 +403,16 @@ export default function UsuarioDetallePage() {
           />
           <Cifra
             icono={ClockIcon}
-            valor={fechaCorta(usuario.lastLoginAt)}
+            valor={
+              <>
+                {fechaCorta(usuario.lastLoginAt)}
+                {usuario.lastLoginAt && (
+                  <span className="block text-sm font-normal text-muted-foreground">
+                    {hora(usuario.lastLoginAt)}
+                  </span>
+                )}
+              </>
+            }
             rotulo="Último ingreso"
           />
         </div>
