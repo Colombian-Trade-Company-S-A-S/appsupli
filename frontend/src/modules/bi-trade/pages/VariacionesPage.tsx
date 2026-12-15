@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronsLeftIcon } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
 import {
   Button,
@@ -26,6 +27,7 @@ import {
   type ChartConfig,
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
+import { useAncho } from '@/shared/hooks';
 import { cn } from '@/shared/lib/utils';
 import type { CeldaVariacion, CortesAnalisis, FilaVariacion, Variaciones } from '../api';
 import { useVariaciones } from '../hooks';
@@ -288,61 +290,117 @@ function CampoMes({
   );
 }
 
-/** Hasta cuántos meses cabe la variación debajo de cada uno sin amontonarse. */
-const MESES_CON_VARIACION = 24;
+/** El ancho del eje de las cifras y los márgenes de la gráfica, en píxeles. */
+const EJE_CIFRAS = 56;
+const MARGEN_LADOS = 12;
+/**
+ * Lo que necesita cada mes para que su nombre y su variación no se encimen con
+ * los del lado. Con menos (un celular, o muchos meses en pantalla), la gráfica
+ * se desliza de lado en lugar de apretarse.
+ */
+const ANCHO_MINIMO_MES = 38;
+/** Desde este ancho cabe la variación completa, con su flecha y su decimal. */
+const ANCHO_COMODO_MES = 68;
+
+type Detalle = 'completo' | 'corto';
+
+interface PuntoMes {
+  mes: string;
+  /** El año, solo en el primer mes y en cada enero: así no se repite en todos. */
+  anio: string | null;
+  nombre: string;
+  ventas: number;
+  variacion: number | null;
+  enCurso: boolean;
+}
 
 /**
- * La marca de cada mes en el eje: el mes y, debajo, su variación contra el
- * anterior —verde con ↑, roja con ↓—. Así la variación se lee de un vistazo,
- * alineada con su columna, sin tapar las barras. El mes en curso dice «en
- * curso» en lugar de una caída que todavía no es.
+ * La variación como cabe debajo de la columna. Completa: «↑ +12.9%». Corta,
+ * para columnas angostas: «+13%», sin flecha (el color y el signo ya lo dicen)
+ * y sin decimal desde 10 %, que ahí no cambia la lectura.
+ */
+const textoVariacion = (variacion: number, detalle: Detalle) => {
+  const signo = variacion > 0 ? '+' : variacion < 0 ? '−' : '';
+  const valor = Math.abs(variacion);
+  if (detalle === 'completo') {
+    const flecha = variacion > 0 ? '↑ ' : variacion < 0 ? '↓ ' : '';
+    return `${flecha}${signo}${valor}%`;
+  }
+  return `${signo}${valor >= 10 ? Math.round(valor) : valor}%`;
+};
+
+/**
+ * La marca de cada mes en el eje, en tres renglones: el mes, debajo su
+ * variación contra el anterior —verde si subió, roja si bajó— y, solo en el
+ * primer mes y en cada enero, el año. Así la variación se lee alineada con su
+ * columna, sin tapar las barras, y el año no se repite en cada mes. El mes en
+ * curso dice «en curso» en lugar de una caída que todavía no es.
  */
 function MarcaMes({
   x,
   y,
   payload,
   puntos,
+  detalle,
+  columna,
 }: {
   x?: number;
   y?: number;
   payload?: { index: number };
-  puntos: { etiqueta: string; variacion: number | null; enCurso: boolean }[];
+  puntos: PuntoMes[];
+  detalle: Detalle;
+  /** El ancho de cada columna, en píxeles. */
+  columna: number;
 }) {
   const punto = payload ? puntos[payload.index] : undefined;
   if (!punto || x === undefined || y === undefined) return null;
-  const conVariacion = puntos.length <= MESES_CON_VARIACION;
   const { variacion } = punto;
+  // «en curso» no cabe en una columna angosta: como el mes en curso es el
+  // último, se corre hacia el margen derecho, que está libre.
+  const cursoAlBorde = punto.enCurso && detalle === 'corto' && payload?.index === puntos.length - 1;
   const color =
-    variacion === null || variacion === 0
+    punto.enCurso || variacion === null || variacion === 0
       ? 'var(--muted-foreground)'
       : variacion > 0
         ? 'var(--success)'
         : 'var(--destructive)';
   return (
     <g transform={`translate(${x},${y})`}>
-      <text dy={12} textAnchor="middle" fontSize={12} fill="var(--muted-foreground)">
-        {punto.etiqueta}
+      <text dy={12} textAnchor="middle" fontSize={12} fill="var(--foreground)" opacity={0.75}>
+        {punto.mes}
       </text>
-      {conVariacion && (
+      <text
+        dy={28}
+        dx={cursoAlBorde ? columna / 2 + 6 : 0}
+        textAnchor={cursoAlBorde ? 'end' : 'middle'}
+        fontSize={detalle === 'completo' ? 11 : 10.5}
+        fontWeight={600}
+        fill={color}
+      >
+        {punto.enCurso ? 'en curso' : variacion === null ? '—' : textoVariacion(variacion, detalle)}
+      </text>
+      {punto.anio && (
         <text
-          dy={29}
+          dy={45}
           textAnchor="middle"
           fontSize={11}
           fontWeight={600}
-          fill={punto.enCurso ? 'var(--muted-foreground)' : color}
+          fill="var(--muted-foreground)"
         >
-          {punto.enCurso
-            ? 'en curso'
-            : variacion === null
-              ? '—'
-              : `${variacion > 0 ? '↑ +' : variacion < 0 ? '↓ −' : ''}${Math.abs(variacion)}%`}
+          {punto.anio}
         </text>
       )}
     </g>
   );
 }
 
-/** Una columna por mes, en el color del canal: una sola serie, sin leyenda. */
+/**
+ * Una columna por mes, en el color del canal: una sola serie, sin leyenda.
+ *
+ * El eje se ajusta al ancho que hay: con espacio, la variación va completa;
+ * en una columna angosta, corta; y si ni así cabe (un celular, o dos años de
+ * meses), la gráfica se desliza de lado y arranca mostrando los más recientes.
+ */
 function ColumnasMeses({
   datos,
   medida,
@@ -352,62 +410,154 @@ function ColumnasMeses({
   medida: MedidaAnalisis;
   enCurso: string;
 }) {
-  const puntos = datos.meses.map((mes, i) => ({
-    etiqueta: `${mes.nombre.slice(0, 3)} ${String(mes.anio).slice(2)}`,
+  const [caja, setCaja] = useState<HTMLDivElement | null>(null);
+  const ancho = useAncho(caja);
+  const deslizador = useRef<HTMLDivElement>(null);
+
+  const puntos: PuntoMes[] = datos.meses.map((mes, i) => ({
+    mes: mes.nombre.slice(0, 3),
+    anio: i === 0 || mes.mes === 1 ? String(mes.anio) : null,
     nombre: `${mes.nombre} de ${mes.anio}`,
     ventas: valorDe(datos.serie[i], medida),
     variacion: variacionDe(datos.serie[i], medida),
     enCurso: mes.valor === enCurso,
   }));
-  const conVariacion = puntos.length <= MESES_CON_VARIACION;
+
+  const porMes = puntos.length ? (ancho - EJE_CIFRAS - MARGEN_LADOS) / puntos.length : 0;
+  const desliza = ancho > 0 && porMes < ANCHO_MINIMO_MES;
+  const detalle: Detalle = porMes >= ANCHO_COMODO_MES ? 'completo' : 'corto';
+  const columna = desliza ? ANCHO_MINIMO_MES : porMes;
+
+  /**
+   * Un desvanecido en el borde por donde hay más meses: así el corte se ve a
+   * propósito y no como un error. Se escribe en el elemento, sin repintar.
+   */
+  const marcarBordes = () => {
+    const el = deslizador.current;
+    if (!el) return;
+    const izquierda = el.scrollLeft > 2;
+    const derecha = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    el.dataset.mas =
+      izquierda && derecha ? 'ambos' : izquierda ? 'izquierda' : derecha ? 'derecha' : 'nada';
+  };
+
+  // Al deslizar, se arranca en los meses más recientes: son los que se miran.
+  useLayoutEffect(() => {
+    const el = deslizador.current;
+    if (el && desliza) {
+      el.scrollLeft = el.scrollWidth;
+      marcarBordes();
+    }
+  }, [desliza, puntos.length]);
+
+  const ejeCifras = (
+    <YAxis
+      tickLine={false}
+      axisLine={false}
+      tickMargin={8}
+      width={EJE_CIFRAS}
+      tickFormatter={(valor: number) => formatearEje(valor, medida)}
+    />
+  );
+  // Las dos gráficas (la del eje quieto y la que se desliza) tienen que medir
+  // lo mismo de alto y de pie para que sus cifras y sus líneas coincidan.
+  const ejeMeses = (marcas: boolean) => (
+    <XAxis
+      dataKey="nombre"
+      tickLine={false}
+      axisLine={false}
+      interval={0}
+      height={54}
+      tick={marcas ? <MarcaMes puntos={puntos} detalle={detalle} columna={columna} /> : false}
+    />
+  );
+  const columnas = (
+    <>
+      <CartesianGrid vertical={false} stroke="var(--border)" />
+      <ChartTooltip
+        cursor={{ fill: 'var(--muted)', opacity: 0.5 }}
+        content={({ active, payload }) => {
+          const punto = payload?.[0]?.payload as PuntoMes | undefined;
+          if (!active || !punto) return null;
+          return (
+            <Recuadro titulo={punto.enCurso ? `${punto.nombre} (en curso)` : punto.nombre}>
+              <LineaSerie color="var(--chart-1)" nombre="Ventas">
+                {formatear(punto.ventas, medida)}
+              </LineaSerie>
+              <div className="flex justify-between gap-4">
+                <span className="text-muted-foreground">Contra el mes anterior</span>
+                <Variacion valor={punto.variacion} />
+              </div>
+            </Recuadro>
+          );
+        }}
+      />
+      <Bar dataKey="ventas" radius={[4, 4, 0, 0]} maxBarSize={32}>
+        {puntos.map((punto) => (
+          <Cell
+            key={punto.nombre}
+            fill="var(--color-ventas)"
+            fillOpacity={punto.enCurso ? 0.35 : 1}
+          />
+        ))}
+      </Bar>
+    </>
+  );
+
   return (
-    <ChartContainer config={configuracion} className="aspect-auto h-72 w-full">
-      <BarChart data={puntos} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis
-          dataKey="etiqueta"
-          tickLine={false}
-          axisLine={false}
-          interval={conVariacion ? 0 : 'preserveStartEnd'}
-          height={conVariacion ? 44 : 28}
-          tick={<MarcaMes puntos={puntos} />}
-        />
-        <YAxis
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          width={56}
-          tickFormatter={(valor: number) => formatearEje(valor, medida)}
-        />
-        <ChartTooltip
-          cursor={{ fill: 'var(--muted)', opacity: 0.5 }}
-          content={({ active, payload }) => {
-            const punto = payload?.[0]?.payload as (typeof puntos)[number] | undefined;
-            if (!active || !punto) return null;
-            return (
-              <Recuadro titulo={punto.enCurso ? `${punto.nombre} (en curso)` : punto.nombre}>
-                <LineaSerie color="var(--chart-1)" nombre="Ventas">
-                  {formatear(punto.ventas, medida)}
-                </LineaSerie>
-                <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">Contra el mes anterior</span>
-                  <Variacion valor={punto.variacion} />
-                </div>
-              </Recuadro>
-            );
-          }}
-        />
-        <Bar dataKey="ventas" radius={[4, 4, 0, 0]} maxBarSize={28}>
-          {puntos.map((punto) => (
-            <Cell
-              key={punto.etiqueta}
-              fill="var(--color-ventas)"
-              fillOpacity={punto.enCurso ? 0.35 : 1}
-            />
-          ))}
-        </Bar>
-      </BarChart>
-    </ChartContainer>
+    <div className="flex flex-col gap-2">
+      <div ref={setCaja} className="min-w-0">
+        {desliza ? (
+          // Las cifras se quedan quietas a la izquierda y solo los meses se
+          // deslizan: así nunca se pierde la escala.
+          <div className="flex">
+            <ChartContainer
+              config={configuracion}
+              className="aspect-auto h-80 shrink-0"
+              style={{ width: EJE_CIFRAS + 4 }}
+              aria-hidden
+            >
+              <BarChart data={puntos} margin={{ left: 4, right: 0, top: 8, bottom: 0 }}>
+                {ejeMeses(false)}
+                {ejeCifras}
+                <Bar dataKey="ventas" fill="transparent" isAnimationActive={false} />
+              </BarChart>
+            </ChartContainer>
+            <div
+              ref={deslizador}
+              onScroll={marcarBordes}
+              className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] data-[mas=ambos]:[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)] data-[mas=derecha]:[mask-image:linear-gradient(to_left,transparent,black_24px)] data-[mas=izquierda]:[mask-image:linear-gradient(to_right,transparent,black_24px)]"
+            >
+              <ChartContainer
+                config={configuracion}
+                className="aspect-auto h-80"
+                style={{ width: puntos.length * ANCHO_MINIMO_MES + 8 }}
+              >
+                <BarChart data={puntos} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                  {ejeMeses(true)}
+                  <YAxis hide width={0} />
+                  {columnas}
+                </BarChart>
+              </ChartContainer>
+            </div>
+          </div>
+        ) : (
+          <ChartContainer config={configuracion} className="aspect-auto h-80 w-full">
+            <BarChart data={puntos} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+              {ejeMeses(true)}
+              {ejeCifras}
+              {columnas}
+            </BarChart>
+          </ChartContainer>
+        )}
+      </div>
+      {desliza && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ChevronsLeftIcon className="size-3.5" />
+          Desliza la gráfica para ver los meses anteriores.
+        </p>
+      )}
+    </div>
   );
 }
 

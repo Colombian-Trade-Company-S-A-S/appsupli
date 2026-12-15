@@ -411,7 +411,11 @@ def analisis_y_variaciones(g: Guia, c):
     )
     g.vinetas([
         '<b>Ventas por mes:</b> una columna por mes y, debajo de cada mes, cuánto cambió contra '
-        'el anterior: verde con ↑ si subió, rojo con ↓ si bajó.',
+        'el anterior: verde con ↑ si subió, rojo con ↓ si bajó (con muchos meses va sin flecha y '
+        'redondeado, para que quepa). El año va debajo del primer mes y de cada enero.',
+        'Si los meses no caben (en el celular, o con muchos meses), la gráfica <b>se desliza</b> '
+        'de lado: abre en los más recientes y las cifras de la izquierda se quedan quietas. '
+        'Desliza la gráfica para ver los anteriores.',
         f'<b>Mes a mes:</b> la tabla por {cortes_comparacion}. Cada celda trae lo vendido y, '
         'debajo, su variación. Pasa el cursor para ver la cifra exacta.',
         'El <b>mes en curso</b> va más claro en la gráfica y marcado con * en la tabla, y dice '
