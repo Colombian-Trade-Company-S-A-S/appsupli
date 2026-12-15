@@ -30,6 +30,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
@@ -332,22 +333,20 @@ function PrecioDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="precio-desde">Desde</FieldLabel>
-                <Input
+                <InputFecha
                   id="precio-desde"
-                  type="date"
                   value={datos.desde}
-                  onChange={(e) => setDatos({ ...datos, desde: e.target.value })}
+                  onChange={(valor) => setDatos({ ...datos, desde: valor })}
                   required
                 />
               </Field>
               <Field>
                 <FieldLabel htmlFor="precio-hasta">Hasta</FieldLabel>
-                <Input
+                <InputFecha
                   id="precio-hasta"
-                  type="date"
                   value={datos.hasta ?? ''}
                   min={datos.desde || undefined}
-                  onChange={(e) => setDatos({ ...datos, hasta: e.target.value || null })}
+                  onChange={(valor) => setDatos({ ...datos, hasta: valor || null })}
                 />
                 <FieldDescription>Vacío: sigue vigente.</FieldDescription>
               </Field>

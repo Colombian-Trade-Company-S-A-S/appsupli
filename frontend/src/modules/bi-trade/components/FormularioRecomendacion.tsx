@@ -1,6 +1,5 @@
 import { useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import {
-  CalendarIcon,
   CheckIcon,
   CircleCheckIcon,
   EraserIcon,
@@ -21,6 +20,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
   Spinner,
+  InputFecha,
 } from '@/shared/components/ui';
 import { formatoMoneda, hoyLocal } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
@@ -287,19 +287,13 @@ export function FormularioRecomendacion({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field className="min-w-0">
               <FieldLabel htmlFor="par-fecha">Fecha de recomendación</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  <CalendarIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="par-fecha"
-                  type="date"
-                  max={hoy()}
-                  value={datos.fechaRecomendacion}
-                  onChange={(e) => setDatos({ ...datos, fechaRecomendacion: e.target.value })}
-                  required
-                />
-              </InputGroup>
+              <InputFecha
+                id="par-fecha"
+                max={hoy()}
+                value={datos.fechaRecomendacion}
+                onChange={(valor) => setDatos({ ...datos, fechaRecomendacion: valor })}
+                required
+              />
               <FieldDescription>No puede ser una fecha futura.</FieldDescription>
             </Field>
 

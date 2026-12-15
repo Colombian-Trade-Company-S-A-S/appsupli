@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
-import { Button, Field, FieldLabel, Input } from '@/shared/components/ui';
+import { Button, Field, FieldLabel, InputMes } from '@/shared/components/ui';
 
 /** El mes que se está mirando. */
 export interface Mes {
@@ -13,7 +13,7 @@ export const mesActual = (): Mes => {
   return { anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 };
 };
 
-/** `{anio: 2026, mes: 3}` → `'2026-03'`, el formato de un `<input type="month">`. */
+/** `{anio: 2026, mes: 3}` → `'2026-03'`, el formato de `InputMes`. */
 export const aValorMes = ({ anio, mes }: Mes) => `${anio}-${String(mes).padStart(2, '0')}`;
 
 /** `'2026-03'` → `{anio: 2026, mes: 3}`. Devuelve null si el valor no sirve. */
@@ -71,13 +71,12 @@ export function SelectorMes({ valor, onChange }: { valor: Mes; onChange: (mes: M
       </Button>
       <Field className="min-w-0 flex-1 sm:w-44 sm:flex-none">
         <FieldLabel htmlFor="filtro-mes">Mes</FieldLabel>
-        <Input
+        <InputMes
           id="filtro-mes"
-          type="month"
           value={aValorMes(valor)}
-          onChange={(e) => {
-            const elegido = desdeValorMes(e.target.value);
-            // Un mes vacío o a medio escribir no debe recargar el tablero.
+          required
+          onChange={(valor) => {
+            const elegido = desdeValorMes(valor);
             if (elegido) onChange(elegido);
           }}
         />

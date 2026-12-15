@@ -35,6 +35,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
@@ -393,12 +394,11 @@ function DialogoCatalogo<T>({
                 return (
                   <Field key={campo.clave}>
                     <FieldLabel htmlFor={id}>{campo.label}</FieldLabel>
-                    <Input
+                    <InputFecha
                       id={id}
-                      type="date"
                       className="w-48"
                       value={String(valores[campo.clave] ?? '')}
-                      onChange={(e) => setValores({ ...valores, [campo.clave]: e.target.value })}
+                      onChange={(valor) => setValores({ ...valores, [campo.clave]: valor })}
                     />
                     {campo.ayuda && <FieldDescription>{campo.ayuda}</FieldDescription>}
                   </Field>

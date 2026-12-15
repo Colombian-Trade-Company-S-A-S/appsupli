@@ -12,7 +12,6 @@ import {
   ChartTooltip,
   Field,
   FieldLabel,
-  Input,
   Skeleton,
   Spinner,
   Table,
@@ -25,6 +24,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   type ChartConfig,
+  InputMes,
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
 import { useAncho } from '@/shared/hooks';
@@ -262,7 +262,7 @@ export default function VariacionesPage() {
   );
 }
 
-/** Un mes, con el `<input type="month">` del navegador. */
+/** Un mes, con el selector de meses de la app. */
 function CampoMes({
   id,
   label,
@@ -275,15 +275,14 @@ function CampoMes({
   onChange: (valor: string) => void;
 }) {
   return (
-    <Field className="w-40">
+    <Field className="w-44">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
+      <InputMes
         id={id}
-        type="month"
         value={valor}
-        onChange={(e) => {
-          // Un mes a medio escribir no debe recargar la hoja.
-          if (desdeValorMes(e.target.value)) onChange(e.target.value);
+        required
+        onChange={(valor) => {
+          if (desdeValorMes(valor)) onChange(valor);
         }}
       />
     </Field>

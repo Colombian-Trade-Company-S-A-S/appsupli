@@ -263,7 +263,7 @@ export interface AvanceMensual {
   periodo: {
     anio: number;
     mes: number;
-    /** `AAAA-MM`, el mismo formato de un `<input type="month">`. */
+    /** `AAAA-MM`, el mismo formato de `InputMes`. */
     valor: string;
     diasDelMes: number;
     diasHabiles: number;

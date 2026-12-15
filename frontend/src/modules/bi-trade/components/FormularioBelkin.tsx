@@ -1,6 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
-  CalendarIcon,
   CheckIcon,
   CircleCheckIcon,
   EraserIcon,
@@ -15,11 +14,9 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
   Spinner,
   Textarea,
+  InputFecha,
 } from '@/shared/components/ui';
 import { hoyLocal } from '@/shared/lib/formato';
 import type { OpcionesBelkin, RegistroBelkinPayload } from '../api';
@@ -210,19 +207,13 @@ export function FormularioBelkin({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field className="min-w-0">
               <FieldLabel htmlFor="bel-fecha">Fecha de la recomendación</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  <CalendarIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="bel-fecha"
-                  type="date"
-                  max={hoy()}
-                  value={datos.fechaRecomendacion}
-                  onChange={(e) => setDatos({ ...datos, fechaRecomendacion: e.target.value })}
-                  required
-                />
-              </InputGroup>
+              <InputFecha
+                id="bel-fecha"
+                max={hoy()}
+                value={datos.fechaRecomendacion}
+                onChange={(valor) => setDatos({ ...datos, fechaRecomendacion: valor })}
+                required
+              />
               <FieldDescription>No puede ser una fecha futura.</FieldDescription>
             </Field>
 

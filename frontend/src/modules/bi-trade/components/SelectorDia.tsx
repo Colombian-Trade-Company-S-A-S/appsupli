@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
-import { Button, Field, FieldLabel, Input } from '@/shared/components/ui';
+import { Button, Field, FieldLabel, InputMes } from '@/shared/components/ui';
 import { CampoSelect } from './CampoSelect';
 import { aValorMes, desdeValorMes } from './SelectorMes';
 
@@ -24,7 +24,7 @@ const correrDias = (fecha: string, pasos: number) => {
 /**
  * Selector de un solo día: el mes por un lado, el día por otro.
  *
- * Son dos controles y no un `<input type="date">` porque así el día nunca
+ * Son dos controles y no un solo calendario porque así el día nunca
  * puede caer fuera del mes elegido, y porque la lista de días marca cuáles no
  * son hábiles —domingos y festivos—, que es justo lo que hay que saber antes
  * de juzgar el cumplimiento de un día.
@@ -69,14 +69,9 @@ export function SelectorDia({
         <ChevronLeftIcon />
       </Button>
 
-      <Field className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+      <Field className="min-w-0 flex-1 sm:w-44 sm:flex-none">
         <FieldLabel htmlFor="dia-mes">Mes</FieldLabel>
-        <Input
-          id="dia-mes"
-          type="month"
-          value={aValorMes({ anio, mes })}
-          onChange={(e) => cambiarMes(e.target.value)}
-        />
+        <InputMes id="dia-mes" value={aValorMes({ anio, mes })} required onChange={cambiarMes} />
       </Field>
 
       <CampoSelect

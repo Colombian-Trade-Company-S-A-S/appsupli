@@ -5,13 +5,13 @@ import {
   CardContent,
   Field,
   FieldLabel,
-  Input,
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  InputFecha,
 } from '@/shared/components/ui';
 import type { Segmentacion } from '../api';
 import { useOpciones } from '../hooks';
@@ -82,20 +82,20 @@ export function FiltrosSegmentacion({
       <CardContent className="flex flex-wrap items-end gap-3">
         <Field className="min-w-36 flex-1">
           <FieldLabel htmlFor="filtro-desde">Desde</FieldLabel>
-          <Input
+          <InputFecha
             id="filtro-desde"
-            type="date"
+            placeholder="Cualquier día"
             value={filtros.dateFrom ?? ''}
-            onChange={(e) => set('dateFrom', e.target.value)}
+            onChange={(valor) => set('dateFrom', valor)}
           />
         </Field>
         <Field className="min-w-36 flex-1">
           <FieldLabel htmlFor="filtro-hasta">Hasta</FieldLabel>
-          <Input
+          <InputFecha
             id="filtro-hasta"
-            type="date"
+            placeholder="Cualquier día"
             value={filtros.dateTo ?? ''}
-            onChange={(e) => set('dateTo', e.target.value)}
+            onChange={(valor) => set('dateTo', valor)}
           />
         </Field>
 

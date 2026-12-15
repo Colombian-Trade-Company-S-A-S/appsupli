@@ -16,6 +16,7 @@ import {
   SelectValue,
   Switch,
   Textarea,
+  InputFecha,
 } from '@/shared/components/ui';
 import { useCrearReto, useEditarReto } from '../hooks';
 import type { Alcance, FormatoEvidencia, OpcionesChallenge, Reto, RetoPayload } from '../api';
@@ -174,11 +175,10 @@ export function FormularioReto({
 
         <Field className="min-w-0">
           <FieldLabel htmlFor="reto-cierre">Cierra el</FieldLabel>
-          <Input
+          <InputFecha
             id="reto-cierre"
-            type="date"
             value={datos.cierraEl}
-            onChange={(e) => setDatos({ ...datos, cierraEl: e.target.value })}
+            onChange={(valor) => setDatos({ ...datos, cierraEl: valor })}
             required
           />
           <FieldDescription>

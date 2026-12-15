@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
   Textarea,
+  InputFechaHora,
 } from '@/shared/components/ui';
 import { valoracionApi, type Ciclo } from '../api';
 import { useCiclos, useValoracionMutation } from '../hooks';
@@ -340,24 +341,23 @@ function CicloDialog({
               </Select>
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Uno debajo del otro: día y hora no caben en media fila del diálogo. */}
+            <div className="grid gap-4">
               <Field>
                 <FieldLabel htmlFor="ciclo-inicio">Inicio</FieldLabel>
-                <Input
+                <InputFechaHora
                   id="ciclo-inicio"
-                  type="datetime-local"
                   value={datos.startDate}
-                  onChange={(e) => setDatos({ ...datos, startDate: e.target.value })}
+                  onChange={(valor) => setDatos({ ...datos, startDate: valor })}
                   required
                 />
               </Field>
               <Field>
                 <FieldLabel htmlFor="ciclo-cierre">Cierre</FieldLabel>
-                <Input
+                <InputFechaHora
                   id="ciclo-cierre"
-                  type="datetime-local"
                   value={datos.endDate}
-                  onChange={(e) => setDatos({ ...datos, endDate: e.target.value })}
+                  onChange={(valor) => setDatos({ ...datos, endDate: valor })}
                   required
                 />
               </Field>

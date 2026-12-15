@@ -25,6 +25,7 @@ import {
   Textarea,
   ToggleGroup,
   ToggleGroupItem,
+  InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { ApiError } from '@/shared/api/http-client';
@@ -303,11 +304,10 @@ function PlanDialog({
             />
             <Field>
               <FieldLabel htmlFor="plan-fecha">Fecha de compromiso</FieldLabel>
-              <Input
+              <InputFecha
                 id="plan-fecha"
-                type="date"
                 value={datos.dueDate}
-                onChange={(e) => setDatos({ ...datos, dueDate: e.target.value })}
+                onChange={(valor) => setDatos({ ...datos, dueDate: valor })}
                 required
               />
             </Field>

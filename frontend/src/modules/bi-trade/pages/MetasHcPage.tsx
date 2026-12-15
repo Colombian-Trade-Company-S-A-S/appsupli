@@ -22,6 +22,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  InputMes,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
@@ -72,7 +73,7 @@ export default function MetasHcPage() {
   // Sin permiso de edición, la tabla se ve pero sin crear, importar, editar ni borrar.
   const puedeEditar = usePuedeEditar('metas');
   const [filtros, setFiltros] = useState<FiltrosMeta>({});
-  // El `<input type="month">` va aparte: en la API el periodo son `anio` y `mes`.
+  // El mes (`AAAA-MM`) va aparte: en la API el periodo son `anio` y `mes`.
   const [periodo, setPeriodo] = useState('');
   const [pagina, setPagina] = useState(1);
   const [editando, setEditando] = useState<MetaPunto | null>(null);
@@ -317,7 +318,7 @@ export default function MetasHcPage() {
   );
 }
 
-/** `AAAA-MM` del mes en curso, el valor de un `<input type="month">`. */
+/** `AAAA-MM` del mes en curso, el valor de un `InputMes`. */
 const mesActual = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
 
 interface Formulario {
@@ -403,12 +404,11 @@ function MetaPuntoDialog({
 
             <Field>
               <FieldLabel htmlFor="meta-mes">Mes</FieldLabel>
-              <Input
+              <InputMes
                 id="meta-mes"
-                type="month"
                 className="w-48"
                 value={datos.mes}
-                onChange={(e) => setDatos({ ...datos, mes: e.target.value })}
+                onChange={(valor) => setDatos({ ...datos, mes: valor })}
                 required
               />
             </Field>

@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
   Textarea,
+  InputFecha,
 } from '@/shared/components/ui';
 import { EsqueletoPagina } from '@/shared/components/feedback';
 import { formatoFechaHora } from '@/shared/lib/formato';
@@ -166,13 +167,12 @@ export default function ParametrosPage() {
 
             <Field>
               <FieldLabel htmlFor="vigente-desde">Rige desde</FieldLabel>
-              <Input
+              <InputFecha
                 id="vigente-desde"
-                type="date"
                 className="w-48"
                 min={data.proximoLunes}
                 value={desde}
-                onChange={(e) => setDesde(e.target.value)}
+                onChange={(valor) => setDesde(valor)}
               />
               <FieldDescription>
                 Se toma el lunes de la semana elegida. Lo más pronto: el{' '}

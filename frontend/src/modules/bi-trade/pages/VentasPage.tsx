@@ -23,6 +23,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
@@ -467,11 +468,10 @@ function VentaDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="venta-fecha">Fecha de la venta</FieldLabel>
-                <Input
+                <InputFecha
                   id="venta-fecha"
-                  type="date"
                   value={datos.fechaVenta}
-                  onChange={(e) => setDatos({ ...datos, fechaVenta: e.target.value })}
+                  onChange={(valor) => setDatos({ ...datos, fechaVenta: valor })}
                   required
                 />
               </Field>

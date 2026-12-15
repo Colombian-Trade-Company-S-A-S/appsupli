@@ -36,6 +36,10 @@ export default defineConfig(({ mode }) => {
               // Base UI: primitivas de shadcn/ui, cambian poco → chunk propio.
               if (id.includes('@base-ui')) return 'vendor-ui';
               if (id.includes('lucide-react')) return 'vendor-icons';
+              // El calendario: solo lo bajan las pantallas con campos de fecha,
+              // no el arranque de la app.
+              if (id.includes('react-day-picker') || id.includes('date-fns'))
+                return 'vendor-fechas';
               return 'vendor';
             }
             return undefined;

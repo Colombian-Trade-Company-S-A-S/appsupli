@@ -39,6 +39,7 @@ import {
   FieldLabel,
   Input,
   Spinner,
+  InputFecha,
 } from '@/shared/components/ui';
 import { formatoNumero } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
@@ -189,14 +190,13 @@ function Eslabon({
         <div className="grid gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor={`desde-${asesor.idAsesor}`}>Desde</FieldLabel>
-            <Input
+            <InputFecha
               id={`desde-${asesor.idAsesor}`}
-              type="date"
               value={desde}
               min={desdeMin}
               max={desdeMax}
               disabled={!puedeAdministrar}
-              onChange={(e) => setDesde(e.target.value)}
+              onChange={(valor) => setDesde(valor)}
             />
             <FieldDescription>
               {anterior
@@ -208,14 +208,13 @@ function Eslabon({
           </Field>
           <Field>
             <FieldLabel htmlFor={`hasta-${asesor.idAsesor}`}>Hasta</FieldLabel>
-            <Input
+            <InputFecha
               id={`hasta-${asesor.idAsesor}`}
-              type="date"
               value={hasta}
               min={desde || undefined}
               max={hastaMax}
               disabled={!puedeAdministrar}
-              onChange={(e) => setHasta(e.target.value)}
+              onChange={(valor) => setHasta(valor)}
             />
             <FieldDescription>
               {siguiente
@@ -303,13 +302,12 @@ function CambiarAsesor({ asesor, onCerrar }: { asesor: AsesorApple | null; onCer
           </Field>
           <Field>
             <FieldLabel htmlFor="cambiar-desde">Es el asesor desde</FieldLabel>
-            <Input
+            <InputFecha
               id="cambiar-desde"
-              type="date"
               className="w-48"
               min={minimo}
               value={desde}
-              onChange={(e) => setDesde(e.target.value)}
+              onChange={(valor) => setDesde(valor)}
             />
             {desde && (
               <FieldDescription>
@@ -385,12 +383,11 @@ function AgregarAsesor({
           </Field>
           <Field>
             <FieldLabel htmlFor="agregar-desde">Asesor desde</FieldLabel>
-            <Input
+            <InputFecha
               id="agregar-desde"
-              type="date"
               className="w-48"
               value={desde}
-              onChange={(e) => setDesde(e.target.value)}
+              onChange={(valor) => setDesde(valor)}
             />
           </Field>
         </FieldGroup>

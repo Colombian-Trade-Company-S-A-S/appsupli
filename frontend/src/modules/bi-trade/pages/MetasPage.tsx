@@ -23,6 +23,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
@@ -72,7 +73,7 @@ export default function MetasPage() {
   const puedeEditar = usePuedeEditar('metas');
   const recursos = fuente.recursos ?? biTradeApi;
   const [filtros, setFiltros] = useState<FiltrosMeta>({});
-  // El `<input type="month">` se guarda aparte porque en la API el periodo son
+  // El mes (`AAAA-MM`) se guarda aparte porque en la API el periodo son
   // dos parámetros (`anio` y `mes`) y aquí es un solo control.
   const [periodo, setPeriodo] = useState('');
   const [pagina, setPagina] = useState(1);
@@ -480,11 +481,10 @@ function MetaDialog({
 
             <Field>
               <FieldLabel htmlFor="meta-fecha">Periodo de la meta</FieldLabel>
-              <Input
+              <InputFecha
                 id="meta-fecha"
-                type="date"
                 value={datos.fechaMeta}
-                onChange={(e) => setDatos({ ...datos, fechaMeta: e.target.value })}
+                onChange={(valor) => setDatos({ ...datos, fechaMeta: valor })}
                 required
               />
               <FieldDescription>

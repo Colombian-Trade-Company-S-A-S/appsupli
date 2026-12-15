@@ -19,17 +19,18 @@ export const fechaLocal = (valor: string): Date => {
 };
 
 /**
- * Hoy como `AAAA-MM-DD`, con la fecha local. `toISOString()` está en UTC: en
- * Colombia, desde las 7 p. m. ya daría mañana.
+ * Un `Date` como `AAAA-MM-DD`, con la fecha local. `toISOString()` está en UTC:
+ * en Colombia, desde las 7 p. m. ya daría el día siguiente.
  */
-export const hoyLocal = () => {
-  const hoy = new Date();
-  return [
-    hoy.getFullYear(),
-    String(hoy.getMonth() + 1).padStart(2, '0'),
-    String(hoy.getDate()).padStart(2, '0'),
+export const fechaISO = (fecha: Date) =>
+  [
+    fecha.getFullYear(),
+    String(fecha.getMonth() + 1).padStart(2, '0'),
+    String(fecha.getDate()).padStart(2, '0'),
   ].join('-');
-};
+
+/** Hoy como `AAAA-MM-DD`, con la fecha local. */
+export const hoyLocal = () => fechaISO(new Date());
 
 export const formatoFecha = (valor?: string | null) =>
   valor

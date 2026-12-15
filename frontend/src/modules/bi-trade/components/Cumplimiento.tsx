@@ -10,8 +10,10 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Field,
+  FieldLabel,
+  InputFecha,
 } from '@/shared/components/ui';
-import { Field, FieldLabel, Input } from '@/shared/components/ui';
 import { Kpi } from '@/shared/components/layout';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
@@ -115,20 +117,20 @@ export function SeccionCumplimiento({
               ocurrieron y las metas por el periodo que representan. */}
           <Field className="min-w-40 flex-1">
             <FieldLabel htmlFor="cumpl-desde">Periodo desde</FieldLabel>
-            <Input
+            <InputFecha
               id="cumpl-desde"
-              type="date"
+              placeholder="Desde el inicio"
               value={periodo.desde ?? ''}
-              onChange={(e) => onPeriodoChange({ ...periodo, desde: e.target.value })}
+              onChange={(valor) => onPeriodoChange({ ...periodo, desde: valor })}
             />
           </Field>
           <Field className="min-w-40 flex-1">
             <FieldLabel htmlFor="cumpl-hasta">Hasta</FieldLabel>
-            <Input
+            <InputFecha
               id="cumpl-hasta"
-              type="date"
+              placeholder="Lo más reciente"
               value={periodo.hasta ?? ''}
-              onChange={(e) => onPeriodoChange({ ...periodo, hasta: e.target.value })}
+              onChange={(valor) => onPeriodoChange({ ...periodo, hasta: valor })}
             />
           </Field>
           <Button

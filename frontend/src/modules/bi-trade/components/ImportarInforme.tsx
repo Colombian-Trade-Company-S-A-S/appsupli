@@ -23,6 +23,7 @@ import {
   Spinner,
   ToggleGroup,
   ToggleGroupItem,
+  InputMes,
 } from '@/shared/components/ui';
 import { formatoNumero } from '@/shared/lib/formato';
 import type { DecisionInforme, ModoImportacion, PreguntaInforme, ResultadoInforme } from '../api';
@@ -190,13 +191,13 @@ export function ImportarInforme({
 
                 <Field>
                   <FieldLabel htmlFor="informe-mes">Mes al que van las ventas</FieldLabel>
-                  <Input
+                  <InputMes
                     id="informe-mes"
-                    type="month"
                     className="w-48"
                     value={aValorMes(mes)}
-                    onChange={(e) => {
-                      const elegido = desdeValorMes(e.target.value);
+                    required
+                    onChange={(valor) => {
+                      const elegido = desdeValorMes(valor);
                       if (elegido) setMes(elegido);
                     }}
                   />

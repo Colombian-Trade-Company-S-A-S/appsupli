@@ -28,9 +28,9 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
-  Input,
   Switch,
   Textarea,
+  InputFecha,
 } from '@/shared/components/ui';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
 import { ConfirmarBorrado, EsqueletoPagina } from '@/shared/components/feedback';
@@ -417,12 +417,11 @@ export default function ObjetivosEquipoPage() {
           </DialogHeader>
           <Field className="min-w-0">
             <FieldLabel htmlFor="excepcion-hasta">Abierta hasta el</FieldLabel>
-            <Input
+            <InputFecha
               id="excepcion-hasta"
-              type="date"
               min={hoyLocal()}
               value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
+              onChange={(valor) => setHasta(valor)}
             />
             <FieldDescription>
               Ese día incluido. Si hace falta más, se amplía después.

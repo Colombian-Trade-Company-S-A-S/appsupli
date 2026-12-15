@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react';
 import { SearchIcon, XIcon } from 'lucide-react';
-import { Button, Card, CardContent, Field, FieldLabel, Input } from '@/shared/components/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  Field,
+  FieldLabel,
+  Input,
+  InputFecha,
+  InputMes,
+} from '@/shared/components/ui';
 
 /**
  * Barra de filtros de un listado.
@@ -92,14 +101,31 @@ export function CampoFiltro({
   return (
     <Field className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type={tipo}
-        value={value}
-        min={min}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      {/* Fechas y meses con el calendario de la app; vacío es «sin filtro». */}
+      {tipo === 'date' ? (
+        <InputFecha
+          id={id}
+          value={value}
+          placeholder={placeholder ?? 'Cualquier día'}
+          onChange={onChange}
+        />
+      ) : tipo === 'month' ? (
+        <InputMes
+          id={id}
+          value={value}
+          placeholder={placeholder ?? 'Todos los meses'}
+          onChange={onChange}
+        />
+      ) : (
+        <Input
+          id={id}
+          type={tipo}
+          value={value}
+          min={min}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
     </Field>
   );
 }
