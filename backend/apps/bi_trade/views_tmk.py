@@ -19,7 +19,12 @@ from apps.core.excel import Columna
 
 from .api_permissions import HasBiTradeApp, PuedeEditar
 from .canales import TMK
-from .filters import InventarioTmkFilter, MetaTmkFilter, VentaTmkFilter
+from .filters import (
+    ORDEN_PRODUCTO_Y_PUNTO,
+    InventarioTmkFilter,
+    MetaTmkFilter,
+    VentaTmkFilter,
+)
 from .models import (
     InventarioTmk,
     Materiales,
@@ -187,7 +192,7 @@ class MetaTmkViewSet(_PlantillaTmk, MetaViewSet):
     archivo_exportacion = 'metas-tmk'
     # Este canal no mide en puntos: ni los suma, ni los ordena, ni los exporta.
     con_puntos = False
-    ordering_fields = ('fecha_meta', 'meta_cantidad', 'dinero_meta')
+    ordering_fields = ('fecha_meta', 'meta_cantidad', 'dinero_meta', *ORDEN_PRODUCTO_Y_PUNTO)
     columnas_exportacion = [
         c for c in MetaViewSet.columnas_exportacion if c.campo != 'puntos_meta'
     ]

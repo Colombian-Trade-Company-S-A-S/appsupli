@@ -17,6 +17,7 @@ export * from './input-group';
 export * from './item';
 export * from './PasswordInput';
 export * from './InputFecha';
+export * from './TableHeadOrden';
 export * from './calendar';
 export * from './popover';
 export * from './label';

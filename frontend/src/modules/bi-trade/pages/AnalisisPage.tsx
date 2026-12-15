@@ -14,8 +14,8 @@ import {
   TableBody,
   TableCell,
   TableFooter,
-  TableHead,
   TableHeader,
+  TableHeadOrden,
   TableRow,
   Tabs,
   TabsContent,
@@ -25,6 +25,7 @@ import {
   ToggleGroupItem,
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
+import { ordenarFilas, useOrden } from '@/shared/hooks';
 import { cn } from '@/shared/lib/utils';
 import type {
   AnalisisInformacion,
@@ -436,7 +437,26 @@ function DesgloseMeta({
   const [todos, setTodos] = useState(false);
 
   const filas: (FilaMeta & { productos?: FilaMeta[] })[] = filasDelCorte(datos?.contraMeta, corte);
-  const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
+  // Al tocar una columna se ordenan las filas y, dentro de cada una, sus productos.
+  // Sin meta, el cumplimiento y lo que se debería llevar quedan vacíos: van al final.
+  const columnas = {
+    nombre: (fila: MedidaMeta & { label: string }) => fila.label,
+    meta: (fila: MedidaMeta) => metaEn(fila, medida).meta || null,
+    ventas: (fila: MedidaMeta) => metaEn(fila, medida).ventas,
+    cumplimiento: (fila: MedidaMeta) => {
+      const m = metaEn(fila, medida);
+      return m.meta ? m.cumplimiento : null;
+    },
+    deberia: (fila: MedidaMeta) => {
+      const m = metaEn(fila, medida);
+      return m.meta ? m.deberia : null;
+    },
+    diferencia: (fila: MedidaMeta) => metaEn(fila, medida).diferencia,
+  };
+  const { ordenadas, orden, cabecera } = useOrden(filas, columnas);
+  const ordenarHijos = (hijos: FilaMeta[]) =>
+    orden ? ordenarFilas(hijos, columnas[orden.clave], orden.direccion) : hijos;
+  const visibles = todos ? ordenadas : ordenadas.slice(0, FILAS_VISIBLES);
   const abrenAbiertos = filas.length <= 3;
   const alternar = (clave: string) =>
     setAlternados((previos) => {
@@ -521,14 +541,27 @@ function DesgloseMeta({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{CORTES.find((c) => c.value === corte)?.label}</TableHead>
-                  <TableHead className="text-right">Meta</TableHead>
-                  <TableHead className="text-right">Ventas</TableHead>
-                  <TableHead className="text-right">Cumplimiento</TableHead>
-                  <TableHead className="hidden text-right lg:table-cell">
+                  <TableHeadOrden {...cabecera('nombre')}>
+                    {CORTES.find((c) => c.value === corte)?.label}
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('meta')} className="text-right">
+                    Meta
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('ventas')} className="text-right">
+                    Ventas
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('cumplimiento')} className="text-right">
+                    Cumplimiento
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...cabecera('deberia')}
+                    className="hidden text-right lg:table-cell"
+                  >
                     Se debería llevar
-                  </TableHead>
-                  <TableHead className="text-right">Diferencia</TableHead>
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('diferencia')} className="text-right">
+                    Diferencia
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -567,7 +600,7 @@ function DesgloseMeta({
                         {celdas(fila)}
                       </TableRow>
                       {abierto &&
-                        fila.productos?.map((producto) => (
+                        ordenarHijos(fila.productos ?? []).map((producto) => (
                           <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
                             <TableCell className="max-w-72 pl-9">
                               <NombreFila label={producto.label} detalle={producto.marca} />

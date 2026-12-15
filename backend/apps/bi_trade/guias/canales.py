@@ -150,6 +150,7 @@ def entrar_y_permisos(g: Guia, c):
             'porque carga las dos cosas.'
         )
     g.tabla(['Permiso', 'Qué te deja hacer'], filas, [1.1, 2.4])
+    g.ordenar_tablas()
 
 
 def glosario(g: Guia, c):

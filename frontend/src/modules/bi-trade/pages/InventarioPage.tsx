@@ -21,9 +21,11 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
@@ -80,11 +82,24 @@ export default function InventarioPage() {
   const { data: productos = [] } = useProductos();
   const { data: puntos = [] } = usePuntosVenta();
 
+  // El orden lo pone la API (es el de todas las páginas); cambiarlo vuelve a la primera.
+  const { ordering, cabecera } = useOrdenServidor(
+    {
+      punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+      regional: { campo: 'id_punto_venta__regional', texto: true },
+      producto: { campo: 'id_producto__nombre_producto', texto: true },
+      marca: { campo: 'id_producto__marca_id', texto: true },
+      existencias: { campo: 'cantidad_inventario' },
+    },
+    () => setPagina(1),
+  );
+
   const consulta = soloConValor(filtros);
   // Las tarjetas y la exportación comparten el filtro pero ignoran la página:
   // suman y descargan todo lo filtrado, no las 15 filas visibles.
   const { data: hoja, isFetching } = useListado<Inventario>('inventario', {
     ...consulta,
+    ordering,
     page: pagina,
   });
   const { data: resumen } = useResumen<ResumenInventario>('inventario', consulta);
@@ -128,7 +143,7 @@ export default function InventarioPage() {
             Nuevo registro
           </Button>
         )}
-        <BotonesExcel recurso="inventario" filtrosExport={consulta} />
+        <BotonesExcel recurso="inventario" filtrosExport={{ ...consulta, ordering }} />
         {puedeEditar && fuente.importarQuery && <ImportarQuery importar={fuente.importarQuery} />}
         {puedeEditar && (
           <Button
@@ -259,11 +274,17 @@ export default function InventarioPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Punto de venta</TableHead>
-                <TableHead className="hidden xl:table-cell">Regional</TableHead>
-                <TableHead>Producto</TableHead>
-                <TableHead className="hidden lg:table-cell">Marca</TableHead>
-                <TableHead className="text-right">Existencias</TableHead>
+                <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                <TableHeadOrden {...cabecera('regional')} className="hidden xl:table-cell">
+                  Regional
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                <TableHeadOrden {...cabecera('marca')} className="hidden lg:table-cell">
+                  Marca
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('existencias')} className="text-right">
+                  Existencias
+                </TableHeadOrden>
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>

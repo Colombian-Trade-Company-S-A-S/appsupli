@@ -1323,6 +1323,94 @@ def test_la_busqueda_encuentra_por_codigo_y_por_marca(app_bi_trade, muchas_venta
     assert cliente.get('/api/bi-trade/ventas/resumen?search=Unicentro').json()['registros'] == 20
 
 
+# ── Listados: ordenar tocando el encabezado ────────────────────────────────
+
+def test_las_ventas_se_ordenan_por_el_total_en_toda_la_tabla(app_bi_trade, muchas_ventas):
+    """El total no es una columna: se calcula con el precio del día y aun así ordena."""
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    mayor = cliente.get('/api/bi-trade/ventas?ordering=-total_linea').json()['items']
+    menor = cliente.get('/api/bi-trade/ventas?ordering=total_linea').json()['items']
+
+    # 2 × 4.000.000 del caro contra 3 × 800.000 del barato.
+    assert {fila['totalColtrade'] for fila in mayor} == {8_000_000}
+    assert {fila['totalColtrade'] for fila in menor} == {2_400_000}
+
+
+def test_las_ventas_se_ordenan_por_marca_y_por_punto(app_bi_trade, muchas_ventas):
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    def primera(orden):
+        return cliente.get(f'/api/bi-trade/ventas?ordering={orden}').json()['items'][0]
+
+    assert primera('id_producto__marca_id')['marca'] == 'Apple'
+    assert primera('-id_producto__marca_id')['marca'] == 'Xiaomi'
+    assert primera('id_punto_venta__nombre_pdv')['nombrePdv'] == 'Claro Jardín Plaza'
+    assert primera('-id_punto_venta__nombre_pdv')['nombrePdv'] == 'Claro Unicentro'
+
+
+def test_los_empates_no_hacen_saltar_filas_entre_paginas(app_bi_trade, muchas_ventas):
+    """Veinte ventas empatan en cada cantidad: recorrer las páginas las trae todas, una vez."""
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    vistas = [
+        fila['idVenta']
+        for pagina in (1, 2, 3)
+        for fila in cliente.get(
+            f'/api/bi-trade/ventas?ordering=cantidad_vendida&page={pagina}'
+        ).json()['items']
+    ]
+
+    assert len(vistas) == 40
+    assert len(set(vistas)) == 40
+
+
+def test_lo_vacio_va_al_final_en_las_dos_direcciones(app_bi_trade, catalogo):
+    norte, sur, caro, _ = catalogo
+    sin_regional = PuntoVenta.objects.create(id_punto_venta='PDV-003', nombre_pdv='Claro Nuevo')
+    for punto in (norte, sin_regional, sur):
+        Venta.objects.create(
+            id_producto=caro, id_punto_venta=punto, fecha_venta=date(2026, 3, 2), cantidad_vendida=1
+        )
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    for orden in ('id_punto_venta__regional', '-id_punto_venta__regional'):
+        filas = cliente.get(f'/api/bi-trade/ventas?ordering={orden}').json()['items']
+        assert filas[-1]['nombrePdv'] == 'Claro Nuevo'
+
+
+def test_un_orden_por_un_campo_no_permitido_se_ignora(app_bi_trade, muchas_ventas):
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    respuesta = cliente.get('/api/bi-trade/ventas?ordering=-id_punto_venta__asesor_pdv')
+
+    assert respuesta.status_code == 200
+    # Queda el orden propio del listado: de la venta más reciente a la más vieja.
+    fechas = [fila['fechaVenta'] for fila in respuesta.json()['items']]
+    assert fechas == sorted(fechas, reverse=True)
+
+
+def test_las_metas_y_el_inventario_se_ordenan_por_punto(app_bi_trade, catalogo):
+    norte, sur, caro, barato = catalogo
+    for punto, producto in ((norte, caro), (sur, barato)):
+        MetaComercial.objects.create(
+            id_producto=producto,
+            id_punto_venta=punto,
+            fecha_meta=date(2026, 3, 1),
+            meta_cantidad=5,
+        )
+        Inventario.objects.create(
+            id_producto=producto, id_punto_venta=punto, cantidad_inventario=4
+        )
+    cliente = cliente_de(crear_usuario('lector@supli.tech', app_bi_trade))
+
+    for recurso in ('metas', 'inventario'):
+        filas = cliente.get(
+            f'/api/bi-trade/{recurso}?ordering=-id_punto_venta__nombre_pdv'
+        ).json()['items']
+        assert [fila['nombrePdv'] for fila in filas] == ['Claro Unicentro', 'Claro Jardín Plaza']
+
+
 def test_el_resumen_de_una_tabla_vacia_es_cero_y_no_nulo(app_bi_trade):
     """Sin filas, `Sum` devuelve None: el resumen tiene que traducirlo a 0."""
     lector = crear_usuario('lector@supli.tech', app_bi_trade)

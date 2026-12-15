@@ -10,7 +10,9 @@ Los rangos van como dos parámetros con nombre (`desde`/`hasta`,
 `cantidadMin`/`cantidadMax`) en lugar de un `RangeFilter`, porque así el
 frontend manda solo el extremo que la persona llenó.
 """
+from django.db.models import F
 from django_filters import rest_framework as filtros
+from rest_framework.filters import OrderingFilter, SearchFilter
 
 from .models import (
     Inventario,
@@ -155,3 +157,49 @@ class InventarioTmkFilter(InventarioFilter):
 class MetaTmkFilter(MetaFilter):
     class Meta(MetaFilter.Meta):
         model = MetaComercialTmk
+
+
+class OrdenDeTabla(OrderingFilter):
+    """
+    El orden que pide una tabla al tocar un encabezado (`?ordering=-campo`).
+
+    Dos arreglos sobre el de DRF, para que se vea igual que las tablas que
+    ordenan en el navegador:
+
+    - Los vacíos van siempre al final, de mayor a menor o de menor a mayor:
+      una fila sin regional no debe tapar a las que sí la tienen.
+    - Los empates se desempatan por la llave. Ordenando por cantidad, cien
+      ventas de 1 unidad empatan, y sin desempate la base puede devolverlas en
+      otro orden en cada consulta: una fila saltaría de la página 2 a la 3.
+
+    Sin `ordering` no toca nada: queda el orden propio de cada listado.
+    """
+
+    def filter_queryset(self, request, queryset, view):
+        orden = self.get_ordering(request, queryset, view)
+        if not orden:
+            return queryset
+        expresiones = [
+            F(termino[1:]).desc(nulls_last=True)
+            if termino.startswith('-')
+            else F(termino).asc(nulls_last=True)
+            for termino in orden
+        ]
+        if not any(termino.lstrip('-') == 'pk' for termino in orden):
+            llave = F('pk')
+            expresiones.append(llave.desc() if orden[0].startswith('-') else llave.asc())
+        return queryset.order_by(*expresiones)
+
+
+#: Los filtros de los listados: por campo, la búsqueda y el orden de la tabla.
+FILTROS_DE_LISTADO = (filtros.DjangoFilterBackend, SearchFilter, OrdenDeTabla)
+
+#: Las columnas del producto y el punto por las que ordenan las tablas de
+#: ventas, inventario y metas.
+ORDEN_PRODUCTO_Y_PUNTO = (
+    'id_producto__nombre_producto',
+    # La marca apunta a `Marca.nombre`: la columna ya es el nombre, sin unir tablas.
+    'id_producto__marca_id',
+    'id_punto_venta__nombre_pdv',
+    'id_punto_venta__regional',
+)

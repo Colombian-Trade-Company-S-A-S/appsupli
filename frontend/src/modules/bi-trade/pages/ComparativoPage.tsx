@@ -20,11 +20,13 @@ import {
   TableFooter,
   TableHead,
   TableHeader,
+  TableHeadOrden,
   TableRow,
   ToggleGroup,
   ToggleGroupItem,
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
+import { ordenarFilas, useOrden, type ValorOrden } from '@/shared/hooks';
 import { fechaLocal } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
 import type { CeldaComparativo, Comparativo, CortesAnalisis, FilaParticipacion } from '../api';
@@ -424,7 +426,25 @@ function MatrizAnios({
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const anios = datos?.anios ?? [];
   const enCurso = datos?.periodo.anioEnCurso ?? null;
-  const visibles = conVerTodos && !todos ? filas.slice(0, FILAS_VISIBLES) : filas;
+  // Se ordena por cualquier año y, si no son meses (que ya van en orden), por el nombre.
+  const columnas: Record<
+    string,
+    (fila: { label: string; anios: CeldaComparativo[] }) => ValorOrden
+  > = {
+    nombre: (fila) => fila.label,
+    ...Object.fromEntries(
+      anios.map((anio, i) => [
+        `anio-${anio}`,
+        (fila: { anios: CeldaComparativo[] }) => valorDe(fila.anios[i], medida),
+      ]),
+    ),
+  };
+  const { ordenadas, orden, cabecera } = useOrden(filas, columnas);
+  const ordenarHijos = <H extends { label: string; anios: CeldaComparativo[] }>(hijos: H[]) =>
+    orden && columnas[orden.clave]
+      ? ordenarFilas(hijos, columnas[orden.clave], orden.direccion)
+      : hijos;
+  const visibles = conVerTodos && !todos ? ordenadas.slice(0, FILAS_VISIBLES) : ordenadas;
   const conHijos = filas.some((f) => f.hijos?.length);
   const contra = (anio: number) =>
     anio === enCurso ? `${anio - 1} hasta el mismo día` : String(anio - 1);
@@ -467,12 +487,22 @@ function MatrizAnios({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className={cn(fija, 'min-w-32')}>{etiqueta}</TableHead>
+                  {capitalizar ? (
+                    <TableHead className={cn(fija, 'min-w-32')}>{etiqueta}</TableHead>
+                  ) : (
+                    <TableHeadOrden {...cabecera('nombre')} className={cn(fija, 'min-w-32')}>
+                      {etiqueta}
+                    </TableHeadOrden>
+                  )}
                   {anios.map((anio) => (
-                    <TableHead key={anio} className="min-w-20 border-l px-2 text-right">
+                    <TableHeadOrden
+                      key={anio}
+                      {...cabecera(`anio-${anio}`)}
+                      className="min-w-20 border-l px-2 text-right"
+                    >
                       {anio}
                       {anio === enCurso && <span className="text-primary">*</span>}
-                    </TableHead>
+                    </TableHeadOrden>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -512,7 +542,7 @@ function MatrizAnios({
                         {celdas(fila.anios)}
                       </TableRow>
                       {abierto &&
-                        fila.hijos?.map((hijo) => (
+                        ordenarHijos(fila.hijos ?? []).map((hijo) => (
                           <TableRow key={hijo.key} className="bg-muted/30">
                             <TableCell
                               className={cn(fija, 'bg-muted/30 pl-9 text-muted-foreground')}

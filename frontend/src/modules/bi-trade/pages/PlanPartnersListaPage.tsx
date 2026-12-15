@@ -41,11 +41,20 @@ function Regionales({ puedeAdministrar }: { puedeAdministrar: boolean }) {
     activo: (r) => r.activa,
     textoDe: (r) => r.nombre,
     columnas: [
-      { titulo: 'Nombre', celda: (r) => <span className="font-medium">{r.nombre}</span> },
-      { titulo: 'Puntos de venta', celda: (r) => <Cuenta n={r.puntosCount} /> },
+      {
+        titulo: 'Nombre',
+        celda: (r) => <span className="font-medium">{r.nombre}</span>,
+        orden: (r) => r.nombre,
+      },
+      {
+        titulo: 'Puntos de venta',
+        celda: (r) => <Cuenta n={r.puntosCount} />,
+        orden: (r) => r.puntosCount,
+      },
       {
         titulo: 'Registros',
         celda: (r) => <Cuenta n={r.registrosCount} />,
+        orden: (r) => r.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],
@@ -94,12 +103,18 @@ function PuntosVenta({ puedeAdministrar }: { puedeAdministrar: boolean }) {
       {
         titulo: 'Centro de costos',
         celda: (p) => <span className="font-mono font-medium">{p.idPuntoVenta}</span>,
+        orden: (p) => p.idPuntoVenta,
       },
-      { titulo: 'Nombre', celda: (p) => p.nombrePdv },
-      { titulo: 'Regional', celda: (p) => <Badge variant="secondary">{p.regional}</Badge> },
+      { titulo: 'Nombre', celda: (p) => p.nombrePdv, orden: (p) => p.nombrePdv },
+      {
+        titulo: 'Regional',
+        celda: (p) => <Badge variant="secondary">{p.regional}</Badge>,
+        orden: (p) => p.regional,
+      },
       {
         titulo: 'Registros',
         celda: (p) => <Cuenta n={p.registrosCount} />,
+        orden: (p) => p.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],
@@ -165,15 +180,18 @@ function Productos({ puedeAdministrar }: { puedeAdministrar: boolean }) {
       {
         titulo: 'Código',
         celda: (p) => <span className="font-mono font-medium">{p.idProducto}</span>,
+        orden: (p) => p.idProducto,
       },
-      { titulo: 'Nombre', celda: (p) => p.nombreProducto },
+      { titulo: 'Nombre', celda: (p) => p.nombreProducto, orden: (p) => p.nombreProducto },
       {
         titulo: 'Precio',
         celda: (p) => <span className="tabular-nums">{formatoMoneda(p.precio)}</span>,
+        orden: (p) => p.precio,
       },
       {
         titulo: 'Registros',
         celda: (p) => <Cuenta n={p.registrosCount} />,
+        orden: (p) => p.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],

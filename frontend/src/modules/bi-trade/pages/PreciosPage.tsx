@@ -28,12 +28,14 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoMoneda, formatoNumero } from '@/shared/lib/formato';
 import { biTradeApi, type PrecioPeriodo, type PrecioPeriodoPayload } from '../api';
 import { BotonesExcel } from '../components/BotonesExcel';
@@ -72,6 +74,14 @@ function Estado({ precio }: { precio: PrecioPeriodo }) {
   return <Badge variant="success">Vigente</Badge>;
 }
 
+/** Para ordenar por estado: primero el vigente, luego el próximo y al final los pasados. */
+function pesoEstado(precio: PrecioPeriodo) {
+  const hoy = hoyIso();
+  if (precio.desde > hoy) return 1;
+  if (precio.hasta && precio.hasta < hoy) return 0;
+  return 2;
+}
+
 /**
  * Los precios Coltrade por periodo de un canal.
  *
@@ -92,6 +102,14 @@ export default function PreciosPage() {
   const [editando, setEditando] = useState<PrecioPeriodo | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [porBorrar, setPorBorrar] = useState<PrecioPeriodo | null>(null);
+  const { ordenadas, cabecera } = useOrden(precios, {
+    producto: (p) => p.nombreProducto,
+    desde: (p) => p.desde,
+    // «En adelante» es lo más lejano.
+    hasta: (p) => p.hasta ?? '9999-12-31',
+    precio: (p) => p.precioVentaColtrade,
+    estado: pesoEstado,
+  });
 
   const borrar = useBiTradeMutation(
     (id: number) => recursos.precios.remove(id),
@@ -143,16 +161,20 @@ export default function PreciosPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Producto</TableHead>
-                <TableHead>Desde</TableHead>
-                <TableHead>Hasta</TableHead>
-                <TableHead className="text-right">Precio Coltrade</TableHead>
-                <TableHead className="hidden sm:table-cell">Estado</TableHead>
+                <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                <TableHeadOrden {...cabecera('desde')}>Desde</TableHeadOrden>
+                <TableHeadOrden {...cabecera('hasta')}>Hasta</TableHeadOrden>
+                <TableHeadOrden {...cabecera('precio')} className="text-right">
+                  Precio Coltrade
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('estado')} className="hidden sm:table-cell">
+                  Estado
+                </TableHeadOrden>
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {precios.map((precio) => (
+              {ordenadas.map((precio) => (
                 <TableRow key={precio.idPrecio}>
                   <TableCell>
                     <div className="flex flex-col">

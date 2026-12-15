@@ -10,13 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronsUpDownIcon,
-  SearchIcon,
-  TrendingUpIcon,
-} from 'lucide-react';
+import { SearchIcon, TrendingUpIcon } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -41,7 +35,7 @@ import {
   TableBody,
   TableCell,
   TableFooter,
-  TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   ToggleGroup,
@@ -49,7 +43,6 @@ import {
   type ChartConfig,
 } from '@/shared/components/ui';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
-import { cn } from '@/shared/lib/utils';
 import type { AvanceMensual, DiaAvance, FilaAvance, HojaAvance } from '../api';
 import { BadgeCumplimiento, BarraCumplimiento } from './Cumplimiento';
 import { BotonExportar, type ColumnaCopia } from './BotonExportar';
@@ -562,19 +555,14 @@ export function TablaAvance({
     className?: string;
   }) => {
     const activo = orden.campo === campo;
-    const Icono = !activo ? ChevronsUpDownIcon : orden.desc ? ArrowDownIcon : ArrowUpIcon;
     return (
-      <TableHead className={className}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn('-mx-2 font-medium', !activo && 'text-muted-foreground')}
-          onClick={() => ordenarPor(campo)}
-        >
-          {children}
-          <Icono data-icon="inline-end" />
-        </Button>
-      </TableHead>
+      <TableHeadOrden
+        className={className}
+        orden={activo ? (orden.desc ? 'desc' : 'asc') : null}
+        onOrdenar={() => ordenarPor(campo)}
+      >
+        {children}
+      </TableHeadOrden>
     );
   };
 

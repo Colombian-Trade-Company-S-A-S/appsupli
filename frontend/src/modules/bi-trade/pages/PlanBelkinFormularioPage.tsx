@@ -14,6 +14,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   Tabs,
@@ -21,6 +22,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
 import { usePermisosBi } from '../permisos';
@@ -47,8 +49,21 @@ export default function PlanBelkinFormularioPage() {
   const { data: opciones } = useOpcionesBelkin();
   const [buscar, setBuscar] = useState('');
   const [pagina, setPagina] = useState(1);
+  // El orden lo pone la API (es el de todas las páginas); cambiarlo vuelve a la primera.
+  const { ordering, cabecera } = useOrdenServidor(
+    {
+      fecha: { campo: 'fecha_recomendacion' },
+      regional: { campo: 'id_punto_venta__id_regional__nombre', texto: true },
+      punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+      asesor: { campo: 'id_asesor__nombre', texto: true },
+      categoria: { campo: 'id_producto__id_categoria__nombre', texto: true },
+      producto: { campo: 'id_producto__nombre_producto', texto: true },
+    },
+    () => setPagina(1),
+  );
   const { data: registros, isLoading } = useRegistrosBelkin({
     search: buscar || undefined,
+    ordering,
     page: pagina,
   });
   const [porBorrar, setPorBorrar] = useState<number | null>(null);
@@ -132,12 +147,16 @@ export default function PlanBelkinFormularioPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead className="hidden md:table-cell">Regional</TableHead>
-                    <TableHead>Punto de venta</TableHead>
-                    <TableHead className="hidden lg:table-cell">Asesor Apple</TableHead>
-                    <TableHead>Categoría</TableHead>
-                    <TableHead>Producto</TableHead>
+                    <TableHeadOrden {...cabecera('fecha')}>Fecha</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('regional')} className="hidden md:table-cell">
+                      Regional
+                    </TableHeadOrden>
+                    <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('asesor')} className="hidden lg:table-cell">
+                      Asesor Apple
+                    </TableHeadOrden>
+                    <TableHeadOrden {...cabecera('categoria')}>Categoría</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
                     <TableHead className="hidden xl:table-cell">Observación</TableHead>
                     <TableHead className="hidden xl:table-cell">Cargado por</TableHead>
                     {puedeAdministrar && <TableHead className="w-10" />}

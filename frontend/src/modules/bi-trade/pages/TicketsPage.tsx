@@ -30,6 +30,7 @@ import {
   TableCell,
   TableFooter,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   ToggleGroup,
@@ -39,6 +40,7 @@ import {
   TooltipTrigger,
 } from '@/shared/components/ui';
 import { Encabezado, Kpi } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoNumero } from '@/shared/lib/formato';
 import { biTradeApi, type FilaTicket } from '../api';
 import { useCampanas, useConcurso, useDescarga, useOpciones, usePuntosVenta } from '../hooks';
@@ -319,26 +321,55 @@ function TablaTickets({ filas }: { filas: FilaTicket[] }) {
     { unidades: 0, diasCumplidos: 0, tickets: 0 },
   );
 
+  // El # es el puesto como llega; ordenar por otra columna no lo cambia.
+  const puesto = new Map(filas.map((fila, indice) => [fila, indice + 1]));
+  const { ordenadas, cabecera } = useOrden(filas, {
+    punto: (f) => f.label,
+    regional: (f) => f.regional,
+    ventas: (f) => f.unidades,
+    foco: (f) => f.unidadesFoco,
+    cargadores: (f) => f.unidadesCargador,
+    dias: (f) => f.diasCumplidos,
+    tickets: (f) => f.tickets,
+    // De mayor a menor: los que participan, los que solo esperan tickets y
+    // después los que menos ventas deben.
+    estado: (f) => (f.participa ? 1 : -f.faltanVentas),
+  });
+
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead className="hidden w-8 text-right sm:table-cell">#</TableHead>
-          <TableHead>Punto de venta</TableHead>
-          <TableHead className="hidden xl:table-cell">Regional</TableHead>
-          <TableHead className="text-right">Ventas</TableHead>
-          <TableHead className="hidden text-right lg:table-cell">Foco</TableHead>
-          <TableHead className="hidden text-right lg:table-cell">Cargadores</TableHead>
-          <TableHead className="text-right">Días</TableHead>
-          <TableHead className="text-right">Tickets</TableHead>
-          <TableHead className="text-right">Estado</TableHead>
+          <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+          <TableHeadOrden {...cabecera('regional')} className="hidden xl:table-cell">
+            Regional
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('ventas')} className="text-right">
+            Ventas
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('foco')} className="hidden text-right lg:table-cell">
+            Foco
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('cargadores')} className="hidden text-right lg:table-cell">
+            Cargadores
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('dias')} className="text-right">
+            Días
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('tickets')} className="text-right">
+            Tickets
+          </TableHeadOrden>
+          <TableHeadOrden {...cabecera('estado')} className="text-right">
+            Estado
+          </TableHeadOrden>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {filas.map((fila, indice) => (
+        {ordenadas.map((fila) => (
           <TableRow key={fila.key}>
             <TableCell className="hidden text-right text-xs text-muted-foreground tabular-nums sm:table-cell">
-              {indice + 1}
+              {puesto.get(fila)}
             </TableCell>
             <TableCell className="font-medium">{fila.label}</TableCell>
             <TableCell className="hidden text-muted-foreground xl:table-cell">

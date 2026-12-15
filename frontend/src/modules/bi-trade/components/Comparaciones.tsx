@@ -19,11 +19,13 @@ import {
   TableFooter,
   TableHead,
   TableHeader,
+  TableHeadOrden,
   TableRow,
   ToggleGroup,
   ToggleGroupItem,
   type ChartConfig,
 } from '@/shared/components/ui';
+import { ordenarFilas, useOrden } from '@/shared/hooks';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
 import { cn } from '@/shared/lib/utils';
 import type { Comparacion, CortesDe, FilaComparacion, MedidaComparacion } from '../api';
@@ -467,7 +469,18 @@ export function DesgloseComparacion({
     datos,
     corte,
   );
-  const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
+  // Al tocar una columna se ordenan las filas y, dentro de cada una, sus productos.
+  const columnas = {
+    nombre: (fila: MedidaComparacion & { label: string }) => fila.label,
+    anterior: (fila: MedidaComparacion) => enMedida(fila, medida).anterior,
+    actual: (fila: MedidaComparacion) => enMedida(fila, medida).actual,
+    diferencia: (fila: MedidaComparacion) => enMedida(fila, medida).diferencia,
+    variacion: (fila: MedidaComparacion) => enMedida(fila, medida).variacion,
+  };
+  const { ordenadas, orden, cabecera } = useOrden(filas, columnas);
+  const ordenarHijos = (hijos: FilaComparacion[]) =>
+    orden ? ordenarFilas(hijos, columnas[orden.clave], orden.direccion) : hijos;
+  const visibles = todos ? ordenadas : ordenadas.slice(0, FILAS_VISIBLES);
   // La escala de las barras: la cifra más alta de lo que se ve, incluidos los productos abiertos.
   const maximo = Math.max(
     0,
@@ -560,14 +573,24 @@ export function DesgloseComparacion({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{CORTES.find((c) => c.value === corte)?.label}</TableHead>
+                  <TableHeadOrden {...cabecera('nombre')}>
+                    {CORTES.find((c) => c.value === corte)?.label}
+                  </TableHeadOrden>
                   <TableHead className="hidden md:table-cell">
                     <span className="sr-only">Comparación</span>
                   </TableHead>
-                  <TableHead className="text-right">{etiquetaAnterior}</TableHead>
-                  <TableHead className="text-right">{etiquetaActual}</TableHead>
-                  <TableHead className="text-right">Diferencia</TableHead>
-                  <TableHead className="text-right">Variación</TableHead>
+                  <TableHeadOrden {...cabecera('anterior')} className="text-right">
+                    {etiquetaAnterior}
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('actual')} className="text-right">
+                    {etiquetaActual}
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('diferencia')} className="text-right">
+                    Diferencia
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('variacion')} className="text-right">
+                    Variación
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -606,7 +629,7 @@ export function DesgloseComparacion({
                         {celdas(fila, maximo)}
                       </TableRow>
                       {abierto &&
-                        fila.productos?.map((producto) => (
+                        ordenarHijos(fila.productos ?? []).map((producto) => (
                           <TableRow key={`${fila.key}-${producto.key}`} className="bg-muted/30">
                             <TableCell className="max-w-64 pl-9">
                               <NombreFila label={producto.label} detalle={producto.marca} />

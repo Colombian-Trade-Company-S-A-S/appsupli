@@ -22,10 +22,12 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
+import { useOrden } from '@/shared/hooks';
 import { formatoNumero } from '@/shared/lib/formato';
 import { marcasApi, type Marca } from '../api';
 import { useBiTradeMutation, useMarcas } from '../hooks';
@@ -97,6 +99,10 @@ function ListaMarcas() {
     const termino = normalizar(buscar);
     return marcas.filter((m) => !termino || normalizar(m.nombre).includes(termino));
   }, [marcas, buscar]);
+  const { ordenadas, cabecera } = useOrden(visibles, {
+    marca: (m) => m.nombre,
+    productos: (m) => m.productosCount,
+  });
 
   const onCrear = (event: FormEvent) => {
     event.preventDefault();
@@ -179,8 +185,10 @@ function ListaMarcas() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Marca</TableHead>
-              <TableHead className="text-right">Productos</TableHead>
+              <TableHeadOrden {...cabecera('marca')}>Marca</TableHeadOrden>
+              <TableHeadOrden {...cabecera('productos')} className="text-right">
+                Productos
+              </TableHeadOrden>
               {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
             </TableRow>
           </TableHeader>
@@ -192,7 +200,7 @@ function ListaMarcas() {
                 </TableCell>
               </TableRow>
             )}
-            {visibles.map((marca) => (
+            {ordenadas.map((marca) => (
               <TableRow key={marca.idMarca}>
                 <TableCell>
                   {editando?.id === marca.idMarca ? (

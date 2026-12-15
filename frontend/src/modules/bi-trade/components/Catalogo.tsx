@@ -33,12 +33,14 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   InputFecha,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
+import { useOrden, type ValorOrden } from '@/shared/hooks';
 import { formatoNumero } from '@/shared/lib/formato';
 import { useBiTradeMutation } from '../hooks';
 import { CampoSelect } from './CampoSelect';
@@ -72,6 +74,8 @@ export interface Campo {
 export interface Columna<T> {
   titulo: string;
   celda: (fila: T) => ReactNode;
+  /** El valor con que se ordena al tocar el encabezado. Sin él, la columna no ordena. */
+  orden?: (fila: T) => ValorOrden;
   className?: string;
 }
 
@@ -155,6 +159,12 @@ export function Catalogo<T>({
     );
   }, [config, buscar, filtro]);
 
+  const columnasOrden: Record<string, (fila: T) => ValorOrden> = { estado: config.activo };
+  for (const columna of config.columnas) {
+    if (columna.orden) columnasOrden[columna.titulo] = columna.orden;
+  }
+  const { ordenadas, cabecera } = useOrden(visibles, columnasOrden);
+
   return (
     <div className="flex flex-col gap-6">
       <Encabezado titulo={titulo} descripcion={descripcion}>
@@ -222,17 +232,27 @@ export function Catalogo<T>({
           <Table>
             <TableHeader>
               <TableRow>
-                {config.columnas.map((columna) => (
-                  <TableHead key={columna.titulo} className={columna.className}>
-                    {columna.titulo}
-                  </TableHead>
-                ))}
-                <TableHead>Estado</TableHead>
+                {config.columnas.map((columna) =>
+                  columna.orden ? (
+                    <TableHeadOrden
+                      key={columna.titulo}
+                      {...cabecera(columna.titulo)}
+                      className={columna.className}
+                    >
+                      {columna.titulo}
+                    </TableHeadOrden>
+                  ) : (
+                    <TableHead key={columna.titulo} className={columna.className}>
+                      {columna.titulo}
+                    </TableHead>
+                  ),
+                )}
+                <TableHeadOrden {...cabecera('estado')}>Estado</TableHeadOrden>
                 {puedeAdministrar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibles.map((fila) => (
+              {ordenadas.map((fila) => (
                 <TableRow key={config.id(fila)}>
                   {config.columnas.map((columna) => (
                     <TableCell key={columna.titulo} className={columna.className}>

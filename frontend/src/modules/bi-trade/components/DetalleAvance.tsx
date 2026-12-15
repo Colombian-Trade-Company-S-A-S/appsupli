@@ -36,7 +36,7 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
 } from '@/shared/components/ui';
@@ -47,6 +47,7 @@ import {
   formatoMonedaCorta,
   formatoNumero,
 } from '@/shared/lib/formato';
+import { useOrden } from '@/shared/hooks';
 import { cn } from '@/shared/lib/utils';
 import type { DetalleAvance, FilaAvance } from '../api';
 import { BadgeCumplimiento, BarraCumplimiento } from './Cumplimiento';
@@ -377,7 +378,15 @@ export function PorProducto({ data }: { data: DetalleAvance }) {
   const filas = [...data.porProducto].sort(
     (a, b) => b.metaMensual - a.metaMensual || b.importe - a.importe,
   );
-  const visibles = verTodas ? filas : filas.slice(0, TOPE);
+  const { ordenadas, cabecera } = useOrden(filas, {
+    producto: (f) => f.label,
+    vendidas: (f) => f.cantidad,
+    meta: (f) => f.metaCantidad,
+    importe: (f) => f.importe,
+    stock: (f) => f.inventario,
+    cumplimiento: (f) => f.cumplimiento,
+  });
+  const visibles = verTodas ? ordenadas : ordenadas.slice(0, TOPE);
   return (
     <Card className="gap-0 pb-0">
       <Cabecera
@@ -393,12 +402,28 @@ export function PorProducto({ data }: { data: DetalleAvance }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="text-right">Vendidas</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Meta</TableHead>
-                  <TableHead className="hidden text-right md:table-cell">Importe</TableHead>
-                  <TableHead className="hidden text-right md:table-cell">Stock</TableHead>
-                  <TableHead className="text-right">Cumplimiento</TableHead>
+                  <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                  <TableHeadOrden {...cabecera('vendidas')} className="text-right">
+                    Vendidas
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('meta')} className="hidden text-right sm:table-cell">
+                    Meta
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...cabecera('importe')}
+                    className="hidden text-right md:table-cell"
+                  >
+                    Importe
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...cabecera('stock')}
+                    className="hidden text-right md:table-cell"
+                  >
+                    Stock
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('cumplimiento')} className="text-right">
+                    Cumplimiento
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -456,7 +481,14 @@ export function Inventario({ data }: { data: DetalleAvance }) {
     .filter((fila) => fila.inventario > 0 || fila.metaCantidad > 0)
     .sort((a, b) => b.inventarioValor - a.inventarioValor);
   const sinStock = filas.filter((fila) => fila.inventario === 0).length;
-  const visibles = verTodas ? filas : filas.slice(0, TOPE);
+  const { ordenadas, cabecera } = useOrden(filas, {
+    producto: (f) => f.label,
+    stock: (f) => f.inventario,
+    valor: (f) => f.inventarioValor,
+    // Sin meta no hay cumplimiento alcanzable: va al final, no como un 0 %.
+    alcanzable: (f) => (f.metaMensual > 0 ? f.cumplimientoAlcanzable : null),
+  });
+  const visibles = verTodas ? ordenadas : ordenadas.slice(0, TOPE);
   return (
     <Card className="gap-0 pb-0">
       <Cabecera
@@ -474,10 +506,19 @@ export function Inventario({ data }: { data: DetalleAvance }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="text-right">Stock</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Valor</TableHead>
-                  <TableHead className="text-right">Alcanzable</TableHead>
+                  <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                  <TableHeadOrden {...cabecera('stock')} className="text-right">
+                    Stock
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...cabecera('valor')}
+                    className="hidden text-right sm:table-cell"
+                  >
+                    Valor
+                  </TableHeadOrden>
+                  <TableHeadOrden {...cabecera('alcanzable')} className="text-right">
+                    Alcanzable
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -540,7 +581,14 @@ export function Ventas({
           .includes(texto),
       )
     : data.ventas;
-  const visibles = verTodas ? filas : filas.slice(0, TOPE);
+  const { ordenadas, cabecera } = useOrden(filas, {
+    fecha: (v) => v.fecha,
+    producto: (v) => v.producto,
+    punto: (v) => v.punto,
+    cantidad: (v) => v.cantidad,
+    importe: (v) => v.importe,
+  });
+  const visibles = verTodas ? ordenadas : ordenadas.slice(0, TOPE);
   return (
     <Card className="gap-0 pb-0">
       <Cabecera
@@ -575,13 +623,22 @@ export function Ventas({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Producto</TableHead>
+                  <TableHeadOrden {...cabecera('fecha')}>Fecha</TableHeadOrden>
+                  <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
                   {enlacePunto && (
-                    <TableHead className="hidden md:table-cell">Punto de venta</TableHead>
+                    <TableHeadOrden {...cabecera('punto')} className="hidden md:table-cell">
+                      Punto de venta
+                    </TableHeadOrden>
                   )}
-                  <TableHead className="text-right">Und</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Importe</TableHead>
+                  <TableHeadOrden {...cabecera('cantidad')} className="text-right">
+                    Und
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...cabecera('importe')}
+                    className="hidden text-right sm:table-cell"
+                  >
+                    Importe
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>

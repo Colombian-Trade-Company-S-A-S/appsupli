@@ -14,6 +14,7 @@ def _entrar(g: Guia, tarjeta, permisos):
     )
     g.h2('Lo que permite cada permiso')
     g.tabla(['Permiso', 'Qué te deja hacer'], permisos, [1.1, 2.6])
+    g.ordenar_tablas()
 
 
 def _compartir_formulario(g: Guia, que_envia):

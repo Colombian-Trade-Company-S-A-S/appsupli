@@ -28,6 +28,7 @@ from apps.core.excel import ColumnaExport, construir_export
 from .api_permissions import HasBiTradeApp, ReadOnlyOrCanManage
 from .asesores_belkin import ajustar_vigencia, cambiar_asesor, siguiente_de
 from .belkin import TOPE_BONO, calcular_bono, escalones_por_categoria, siguiente_bono
+from .filters import FILTROS_DE_LISTADO
 from .models import (
     AsesorApple,
     CategoriaBelkin,
@@ -267,7 +268,16 @@ class RegistroBelkinViewSet(viewsets.ModelViewSet):
     serializer_class = RegistroBelkinSerializer
     permission_classes = [HasBiTradeApp, PuedeRegistrar]
     pagination_class = PaginacionListado
+    filter_backends = FILTROS_DE_LISTADO
     filterset_fields = ('id_punto_venta', 'id_asesor', 'id_producto', 'fuente')
+    ordering_fields = (
+        'fecha_recomendacion',
+        'id_punto_venta__id_regional__nombre',
+        'id_punto_venta__nombre_pdv',
+        'id_asesor__nombre',
+        'id_producto__id_categoria__nombre',
+        'id_producto__nombre_producto',
+    )
     search_fields = (
         'id_punto_venta__id_punto_venta',
         'id_punto_venta__nombre_pdv',

@@ -31,11 +31,13 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoMoneda, formatoNumero } from '@/shared/lib/formato';
 import { biTradeApi, type Producto, type ProductoPayload } from '../api';
 import { useFuente } from '../fuente';
@@ -113,6 +115,18 @@ export default function ProductosPage() {
   const [abierto, setAbierto] = useState(false);
   const [vaciarAbierto, setVaciarAbierto] = useState(false);
   const [porBorrar, setPorBorrar] = useState<Producto | null>(null);
+  const { ordenadas, cabecera } = useOrden(productos, {
+    codigo: (p) => p.idProducto,
+    ean: (p) => p.ean,
+    sku: (p) => p.skuColtrade,
+    producto: (p) => p.nombreProducto,
+    marca: (p) => p.marca,
+    precioHoy: (p) => p.precioHoy,
+    precioCanal: (p) => p.precioVentaClaro,
+    puntaje: (p) => p.puntaje,
+    ventas: (p) => p.ventasCount,
+    cuentaVentas: (p) => p.cuentaVentas,
+  });
 
   const eliminar = useBiTradeMutation(
     (id: string) => recursos.productos.remove(id),
@@ -195,27 +209,39 @@ export default function ProductosPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Código</TableHead>
+                <TableHeadOrden {...cabecera('codigo')}>Código</TableHeadOrden>
                 {fuente.catalogoHc && (
                   <>
-                    <TableHead className="hidden xl:table-cell">EAN</TableHead>
-                    <TableHead className="hidden lg:table-cell">SKU Coltrade</TableHead>
+                    <TableHeadOrden {...cabecera('ean')} className="hidden xl:table-cell">
+                      EAN
+                    </TableHeadOrden>
+                    <TableHeadOrden {...cabecera('sku')} className="hidden lg:table-cell">
+                      SKU Coltrade
+                    </TableHeadOrden>
                   </>
                 )}
-                <TableHead>Producto</TableHead>
-                <TableHead>Marca</TableHead>
-                <TableHead>Precio Coltrade hoy</TableHead>
-                <TableHead className="hidden lg:table-cell">Precio {fuente.nombreCanal}</TableHead>
+                <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                <TableHeadOrden {...cabecera('marca')}>Marca</TableHeadOrden>
+                <TableHeadOrden {...cabecera('precioHoy')}>Precio Coltrade hoy</TableHeadOrden>
+                <TableHeadOrden {...cabecera('precioCanal')} className="hidden lg:table-cell">
+                  Precio {fuente.nombreCanal}
+                </TableHeadOrden>
                 {fuente.conPuntos && (
-                  <TableHead className="hidden md:table-cell">Puntaje</TableHead>
+                  <TableHeadOrden {...cabecera('puntaje')} className="hidden md:table-cell">
+                    Puntaje
+                  </TableHeadOrden>
                 )}
-                <TableHead className="hidden md:table-cell">Ventas</TableHead>
-                {cuentaVentas && <TableHead>Cuenta ventas</TableHead>}
+                <TableHeadOrden {...cabecera('ventas')} className="hidden md:table-cell">
+                  Ventas
+                </TableHeadOrden>
+                {cuentaVentas && (
+                  <TableHeadOrden {...cabecera('cuentaVentas')}>Cuenta ventas</TableHeadOrden>
+                )}
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {productos.map((producto) => (
+              {ordenadas.map((producto) => (
                 <TableRow key={producto.idProducto}>
                   <TableCell className="font-medium">{producto.idProducto}</TableCell>
                   {fuente.catalogoHc && (

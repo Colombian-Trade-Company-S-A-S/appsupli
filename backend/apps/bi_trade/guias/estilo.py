@@ -109,6 +109,20 @@ class Guia:
     def p(self, texto):
         self.historia.append(Paragraph(texto, self.e['p']))
 
+    def ordenar_tablas(self):
+        """Cómo se ordenan las tablas: es igual en todos los informes y planes."""
+        self.h2('Ordenar las tablas')
+        self.vinetas([
+            'Toca el <b>título de una columna</b> para ordenar la tabla por ella. Las cifras y '
+            'las fechas quedan <b>de mayor a menor</b> (lo que más vendió, lo más reciente) y '
+            'los textos de la A a la Z.',
+            'Tócalo otra vez para invertir el orden, y una tercera vez para volver al orden '
+            'de siempre. La flecha junto al título dice hacia dónde está ordenada.',
+            'Las filas sin dato quedan siempre al final. En los listados con páginas (ventas, '
+            'metas, inventario, registros) el orden es el de <b>todas</b> las páginas, y el '
+            'Excel que descargas sale en ese mismo orden.',
+        ])
+
     def vinetas(self, items):
         for item in items:
             self.historia.append(Paragraph(item, self.e['vineta'], bulletText='•'))

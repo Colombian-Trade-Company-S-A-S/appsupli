@@ -1000,7 +1000,13 @@ class MetaHcViewSet(_PlantillaHc, MetaViewSet):
     # Este canal no mide en puntos: ni los suma, ni los ordena, ni los exporta.
     con_puntos = False
     search_fields = ('id_punto_venta__id_punto_venta', 'id_punto_venta__nombre_pdv')
-    ordering_fields = ('fecha_meta', 'total_meta')
+    ordering_fields = (
+        'fecha_meta',
+        'total_meta',
+        'id_punto_venta__id_punto_venta',
+        'id_punto_venta__nombre_pdv',
+        'id_punto_venta__regional',
+    )
     columnas_exportacion = [
         ColumnaExport('ID meta', 'id_meta', 'entero'),
         ColumnaExport('Periodo', 'fecha_meta', 'fecha'),

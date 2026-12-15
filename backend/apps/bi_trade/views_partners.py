@@ -25,6 +25,7 @@ from apps.accounts.consultas import sin_fotos
 from apps.core.excel import Columna, ErrorDeFila, construir_plantilla, leer_archivo
 
 from .api_permissions import CanManageData, HasBiTradeApp, ReadOnlyOrCanManage
+from .filters import FILTROS_DE_LISTADO
 from .models import (
     MarcaPartner,
     MetaPartner,
@@ -194,7 +195,18 @@ class RegistroPartnerViewSet(viewsets.ModelViewSet):
     serializer_class = RegistroPartnerSerializer
     permission_classes = [HasBiTradeApp, PuedeRegistrar]
     pagination_class = PaginacionListado
+    filter_backends = FILTROS_DE_LISTADO
     filterset_fields = ('id_regional', 'marca', 'id_punto_venta', 'id_producto')
+    ordering_fields = (
+        'fecha_recomendacion',
+        'id_punto_venta__nombre_pdv',
+        'id_regional__nombre',
+        'marca',
+        'id_producto__nombre_producto',
+        'serial',
+        'documento_promotor',
+        'factura',
+    )
     search_fields = (
         'serial',
         'documento_promotor',

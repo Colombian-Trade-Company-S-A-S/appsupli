@@ -44,7 +44,13 @@ from .calendario import dias_del_mes, dias_habiles, es_habil, festivos
 from .canales import CLARO, Canal
 from .catalogo_reporte import CREAR, OMITIR, decision_de
 from .correo import ErrorDeCorreo, buscar_informe, descargar_informe
-from .filters import InventarioFilter, MetaFilter, VentaFilter
+from .filters import (
+    FILTROS_DE_LISTADO,
+    ORDEN_PRODUCTO_Y_PUNTO,
+    InventarioFilter,
+    MetaFilter,
+    VentaFilter,
+)
 from .informe import ErrorDeInforme, leer_informe
 from .models import (
     Campana,
@@ -106,6 +112,7 @@ class BiTradeViewSet(viewsets.ModelViewSet):
 
     pagination_class = None
     permission_classes = [HasBiTradeApp, ReadOnlyOrCanManage]
+    filter_backends = FILTROS_DE_LISTADO
 
     #: Cómo se nombra el conjunto en los mensajes ("los productos").
     nombre_plural = 'los registros'
@@ -876,7 +883,7 @@ class VentaViewSet(BiTradeViewSet):
         'id_punto_venta__nombre_pdv',
     )
     filterset_class = VentaFilter
-    ordering_fields = ('fecha_venta', 'cantidad_vendida')
+    ordering_fields = ('fecha_venta', 'cantidad_vendida', 'total_linea', *ORDEN_PRODUCTO_Y_PUNTO)
     nombre_plural = 'las ventas'
     archivo_plantilla = 'plantilla-ventas'
     archivo_exportacion = 'ventas'
@@ -897,7 +904,14 @@ class VentaViewSet(BiTradeViewSet):
 
     def get_queryset(self):
         # El precio del día de cada venta, para la tabla, el total y el archivo.
-        return super().get_queryset().annotate(precio_dia=precio_de_venta(self.canal))
+        # `total_linea` es para ordenar la tabla por el total: el de la fila
+        # sale de la propiedad del modelo, y el del resumen, de `anotaciones`.
+        return (
+            super()
+            .get_queryset()
+            .annotate(precio_dia=precio_de_venta(self.canal))
+            .annotate(total_linea=F('cantidad_vendida') * F('precio_dia'))
+        )
 
     def anotaciones(self):
         # El sufijo `_linea` evita que un alias del aggregate se llame igual
@@ -1026,7 +1040,7 @@ class InventarioViewSet(BiTradeViewSet):
         'id_punto_venta__nombre_pdv',
     )
     filterset_class = InventarioFilter
-    ordering_fields = ('cantidad_inventario',)
+    ordering_fields = ('cantidad_inventario', *ORDEN_PRODUCTO_Y_PUNTO)
     nombre_plural = 'los registros de inventario'
     archivo_plantilla = 'plantilla-inventario'
     archivo_exportacion = 'inventario'
@@ -1090,7 +1104,13 @@ class MetaViewSet(BiTradeViewSet):
         'id_punto_venta__nombre_pdv',
     )
     filterset_class = MetaFilter
-    ordering_fields = ('fecha_meta', 'meta_cantidad', 'dinero_meta', 'puntos_meta')
+    ordering_fields = (
+        'fecha_meta',
+        'meta_cantidad',
+        'dinero_meta',
+        'puntos_meta',
+        *ORDEN_PRODUCTO_Y_PUNTO,
+    )
     nombre_plural = 'las metas'
     archivo_plantilla = 'plantilla-metas'
     archivo_exportacion = 'metas'

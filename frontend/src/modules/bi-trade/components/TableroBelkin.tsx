@@ -25,11 +25,13 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   type ChartConfig,
 } from '@/shared/components/ui';
 import { Encabezado, Kpi } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoFechaHora, formatoMoneda, formatoNumero } from '@/shared/lib/formato';
 import type { FiltrosBelkin, FuenteTableroBelkin, PromotorBelkin } from '../api';
 import { useDescarga, useTableroBelkin } from '../hooks';
@@ -98,6 +100,28 @@ export function TableroBelkin({
   );
 
   const sinDatos = !isLoading && !totales?.recomendaciones && !totales?.ventas;
+
+  // El # es el puesto por bono, como llega; ordenar por otra columna no lo cambia.
+  const promotores = tablero?.promotores;
+  const puesto = useMemo(
+    () => new Map((promotores ?? []).map((fila, indice) => [fila, indice + 1])),
+    [promotores],
+  );
+  const ordenPromotores = useOrden(promotores, {
+    promotor: (f) => f.asesor || null,
+    categoria: (f) => f.categoria,
+    recomendaciones: (f) => f.recomendaciones,
+    bono: (f) => f.bono,
+    siguiente: (f) => f.siguiente?.faltan,
+  });
+  const ordenPuntos = useOrden(tablero?.porPunto, {
+    punto: (f) => f.punto,
+    regional: (f) => f.regional,
+    categoria: (f) => f.categoria,
+    recomendaciones: (f) => f.recomendaciones,
+    ventas: (f) => f.ventas,
+    bono: (f) => f.bono,
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -266,20 +290,37 @@ export function TableroBelkin({
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-6">#</TableHead>
-                  <TableHead>Promotor</TableHead>
-                  <TableHead className="hidden text-center sm:table-cell">Categoría</TableHead>
-                  <TableHead className="text-right">Recomendaciones</TableHead>
-                  <TableHead className="text-right">Bono</TableHead>
-                  <TableHead className="hidden pr-6 text-right md:table-cell">
+                  <TableHeadOrden {...ordenPromotores.cabecera('promotor')}>
+                    Promotor
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPromotores.cabecera('categoria')}
+                    className="hidden text-center sm:table-cell"
+                  >
+                    Categoría
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPromotores.cabecera('recomendaciones')}
+                    className="text-right"
+                  >
+                    Recomendaciones
+                  </TableHeadOrden>
+                  <TableHeadOrden {...ordenPromotores.cabecera('bono')} className="text-right">
+                    Bono
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPromotores.cabecera('siguiente')}
+                    className="hidden pr-6 text-right md:table-cell"
+                  >
                     Para el siguiente
-                  </TableHead>
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(tablero?.promotores ?? []).map((fila, indice) => (
+                {ordenPromotores.ordenadas.map((fila) => (
                   <TableRow key={`${fila.codigo}-${fila.idAsesor ?? 'sin'}`}>
                     <TableCell className="pl-6 text-muted-foreground tabular-nums">
-                      {indice + 1}
+                      {puesto.get(fila)}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
@@ -443,16 +484,40 @@ export function TableroBelkin({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">Punto de venta</TableHead>
-                  <TableHead className="hidden md:table-cell">Regional</TableHead>
-                  <TableHead className="hidden text-center sm:table-cell">Categoría</TableHead>
-                  <TableHead className="text-right">Recomendaciones</TableHead>
-                  <TableHead className="text-right">Ventas Claro</TableHead>
-                  <TableHead className="hidden pr-6 text-right sm:table-cell">Bono</TableHead>
+                  <TableHeadOrden {...ordenPuntos.cabecera('punto')} className="pl-6">
+                    Punto de venta
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPuntos.cabecera('regional')}
+                    className="hidden md:table-cell"
+                  >
+                    Regional
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPuntos.cabecera('categoria')}
+                    className="hidden text-center sm:table-cell"
+                  >
+                    Categoría
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPuntos.cabecera('recomendaciones')}
+                    className="text-right"
+                  >
+                    Recomendaciones
+                  </TableHeadOrden>
+                  <TableHeadOrden {...ordenPuntos.cabecera('ventas')} className="text-right">
+                    Ventas Claro
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenPuntos.cabecera('bono')}
+                    className="hidden pr-6 text-right sm:table-cell"
+                  >
+                    Bono
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(tablero?.porPunto ?? []).map((fila) => (
+                {ordenPuntos.ordenadas.map((fila) => (
                   <TableRow key={fila.codigo}>
                     <TableCell className="pl-6">
                       {fila.punto}

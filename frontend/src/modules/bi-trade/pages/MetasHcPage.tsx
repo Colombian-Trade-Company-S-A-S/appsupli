@@ -20,10 +20,12 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   InputMes,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import { formatoMoneda, formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
@@ -84,8 +86,24 @@ export default function MetasHcPage() {
   const { data: opciones } = useOpciones();
   const { data: puntos = [] } = usePuntosVenta();
 
+  // El orden lo pone la API (es el de todas las páginas); cambiarlo vuelve a la primera.
+  const { ordering, cabecera } = useOrdenServidor(
+    {
+      periodo: { campo: 'fecha_meta' },
+      codigo: { campo: 'id_punto_venta__id_punto_venta', texto: true },
+      punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+      regional: { campo: 'id_punto_venta__regional', texto: true },
+      meta: { campo: 'total_meta' },
+    },
+    () => setPagina(1),
+  );
+
   const consulta = soloConValor(filtros);
-  const { data: hoja, isFetching } = useListado<MetaPunto>('metas', { ...consulta, page: pagina });
+  const { data: hoja, isFetching } = useListado<MetaPunto>('metas', {
+    ...consulta,
+    ordering,
+    page: pagina,
+  });
   const { data: resumen } = useResumen<ResumenMetasPunto>('metas', consulta);
 
   const metas = hoja?.items ?? [];
@@ -133,7 +151,7 @@ export default function MetasHcPage() {
             Nueva meta
           </Button>
         )}
-        <BotonesExcel recurso="metas" filtrosExport={consulta} />
+        <BotonesExcel recurso="metas" filtrosExport={{ ...consulta, ordering }} />
         {puedeEditar && (
           <Button
             variant="destructive"
@@ -227,11 +245,17 @@ export default function MetasHcPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Periodo</TableHead>
-                <TableHead className="hidden md:table-cell">Código</TableHead>
-                <TableHead>Punto de venta</TableHead>
-                <TableHead className="hidden lg:table-cell">Regional</TableHead>
-                <TableHead className="text-right">Meta</TableHead>
+                <TableHeadOrden {...cabecera('periodo')}>Periodo</TableHeadOrden>
+                <TableHeadOrden {...cabecera('codigo')} className="hidden md:table-cell">
+                  Código
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                <TableHeadOrden {...cabecera('regional')} className="hidden lg:table-cell">
+                  Regional
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('meta')} className="text-right">
+                  Meta
+                </TableHeadOrden>
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>

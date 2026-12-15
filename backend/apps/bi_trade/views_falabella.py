@@ -23,7 +23,12 @@ from apps.core.excel import Columna, ColumnaExport
 from .api_permissions import CanManageData, HasBiTradeApp
 from .canales import FALABELLA
 from .catalogo_reporte import CREAR, OMITIR, MarcasDelReporte, decision_de
-from .filters import InventarioFalabellaFilter, MetaFalabellaFilter, VentaFalabellaFilter
+from .filters import (
+    ORDEN_PRODUCTO_Y_PUNTO,
+    InventarioFalabellaFilter,
+    MetaFalabellaFilter,
+    VentaFalabellaFilter,
+)
 from .models import (
     PRECIO_MAXIMO,
     InventarioFalabella,
@@ -561,7 +566,7 @@ class MetaFalabellaViewSet(_PlantillaFalabella, MetaViewSet):
     archivo_exportacion = 'metas-falabella'
     # Este canal no mide en puntos: ni los suma, ni los ordena, ni los exporta.
     con_puntos = False
-    ordering_fields = ('fecha_meta', 'meta_cantidad', 'dinero_meta')
+    ordering_fields = ('fecha_meta', 'meta_cantidad', 'dinero_meta', *ORDEN_PRODUCTO_Y_PUNTO)
     columnas_exportacion = [
         c for c in MetaViewSet.columnas_exportacion if c.campo != 'puntos_meta'
     ]

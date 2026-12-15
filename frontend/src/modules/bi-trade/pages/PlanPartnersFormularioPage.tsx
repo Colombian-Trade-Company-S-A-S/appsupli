@@ -22,6 +22,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   Tabs,
@@ -29,6 +30,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import { formatoNumero } from '@/shared/lib/formato';
 import { partnersApi, type RegistroPartnerPayload } from '../api';
@@ -47,7 +49,22 @@ import { useBiTradeMutation, useOpcionesPartners, useRegistrosPartners } from '.
 export default function PlanPartnersFormularioPage() {
   const { data: opciones } = useOpcionesPartners();
   const [buscar, setBuscar] = useState('');
-  const { data: pagina, isLoading } = useRegistrosPartners({ search: buscar || undefined });
+  // El orden lo pone la API: tiene que ser el de todos los registros, no solo
+  // el de los que llegaron.
+  const { ordering, cabecera } = useOrdenServidor({
+    fecha: { campo: 'fecha_recomendacion' },
+    punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+    regional: { campo: 'id_regional__nombre', texto: true },
+    marca: { campo: 'marca', texto: true },
+    producto: { campo: 'id_producto__nombre_producto', texto: true },
+    serial: { campo: 'serial', texto: true },
+    promotor: { campo: 'documento_promotor', texto: true },
+    factura: { campo: 'factura', texto: true },
+  });
+  const { data: pagina, isLoading } = useRegistrosPartners({
+    search: buscar || undefined,
+    ordering,
+  });
 
   const guardar = useBiTradeMutation(
     (payload: RegistroPartnerPayload) => partnersApi.registros.create(payload),
@@ -149,14 +166,20 @@ export default function PlanPartnersFormularioPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead>Punto de venta</TableHead>
-                    <TableHead className="hidden md:table-cell">Regional</TableHead>
-                    <TableHead>Marca</TableHead>
-                    <TableHead>Producto</TableHead>
-                    <TableHead>Serial</TableHead>
-                    <TableHead className="hidden lg:table-cell">Promotor</TableHead>
-                    <TableHead className="hidden lg:table-cell">Factura</TableHead>
+                    <TableHeadOrden {...cabecera('fecha')}>Fecha</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('regional')} className="hidden md:table-cell">
+                      Regional
+                    </TableHeadOrden>
+                    <TableHeadOrden {...cabecera('marca')}>Marca</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('serial')}>Serial</TableHeadOrden>
+                    <TableHeadOrden {...cabecera('promotor')} className="hidden lg:table-cell">
+                      Promotor
+                    </TableHeadOrden>
+                    <TableHeadOrden {...cabecera('factura')} className="hidden lg:table-cell">
+                      Factura
+                    </TableHeadOrden>
                     <TableHead className="hidden xl:table-cell">Cargado por</TableHead>
                   </TableRow>
                 </TableHeader>

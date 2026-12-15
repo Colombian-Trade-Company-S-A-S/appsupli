@@ -21,10 +21,12 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   InputFecha,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import {
@@ -84,11 +86,27 @@ export default function VentasPage() {
   const { data: productos = [] } = useProductos();
   const { data: puntos = [] } = usePuntosVenta();
 
+  // El orden lo pone la API: tiene que ser el de todas las páginas, no solo
+  // el de las 15 filas que se ven. Cambiarlo vuelve a la primera página.
+  const { ordering, cabecera } = useOrdenServidor(
+    {
+      fecha: { campo: 'fecha_venta' },
+      producto: { campo: 'id_producto__nombre_producto', texto: true },
+      marca: { campo: 'id_producto__marca_id', texto: true },
+      punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+      regional: { campo: 'id_punto_venta__regional', texto: true },
+      cantidad: { campo: 'cantidad_vendida' },
+      total: { campo: 'total_linea' },
+    },
+    () => setPagina(1),
+  );
+
   const consulta = soloConValor(filtros);
   // Las tarjetas y la exportación comparten el filtro pero ignoran la página:
   // suman y descargan todo lo filtrado, no las 15 filas visibles.
   const { data: pagina1, isFetching } = useListado<Venta>('ventas', {
     ...consulta,
+    ordering,
     page: pagina,
   });
   const { data: resumen } = useResumen<ResumenVentas>('ventas', consulta);
@@ -132,7 +150,7 @@ export default function VentasPage() {
             Nueva venta
           </Button>
         )}
-        <BotonesExcel recurso="ventas" filtrosExport={consulta} />
+        <BotonesExcel recurso="ventas" filtrosExport={{ ...consulta, ordering }} />
         {puedeEditar && fuente.importarQueryVentas && (
           <ImportarQueryVentas importar={fuente.importarQueryVentas} />
         )}
@@ -267,13 +285,21 @@ export default function VentasPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Producto</TableHead>
-                <TableHead className="hidden lg:table-cell">Marca</TableHead>
-                <TableHead>Punto de venta</TableHead>
-                <TableHead className="hidden xl:table-cell">Regional</TableHead>
-                <TableHead className="text-right">Cantidad</TableHead>
-                <TableHead className="text-right">Total</TableHead>
+                <TableHeadOrden {...cabecera('fecha')}>Fecha</TableHeadOrden>
+                <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                <TableHeadOrden {...cabecera('marca')} className="hidden lg:table-cell">
+                  Marca
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                <TableHeadOrden {...cabecera('regional')} className="hidden xl:table-cell">
+                  Regional
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('cantidad')} className="text-right">
+                  Cantidad
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('total')} className="text-right">
+                  Total
+                </TableHeadOrden>
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>

@@ -64,8 +64,16 @@ function Regionales({ puedeAdministrar }: { puedeAdministrar: boolean }) {
     activo: (r) => r.activa,
     textoDe: (r) => r.nombre,
     columnas: [
-      { titulo: 'Nombre', celda: (r) => <span className="font-medium">{r.nombre}</span> },
-      { titulo: 'Puntos de venta', celda: (r) => <Cuenta n={r.puntosCount} /> },
+      {
+        titulo: 'Nombre',
+        celda: (r) => <span className="font-medium">{r.nombre}</span>,
+        orden: (r) => r.nombre,
+      },
+      {
+        titulo: 'Puntos de venta',
+        celda: (r) => <Cuenta n={r.puntosCount} />,
+        orden: (r) => r.puntosCount,
+      },
     ],
     campos: [
       { clave: 'nombre', label: 'Nombre', tipo: 'texto', maxLength: 80, placeholder: 'Zona Norte' },
@@ -106,6 +114,7 @@ function PuntosVenta({ puedeAdministrar }: { puedeAdministrar: boolean }) {
       {
         titulo: 'Centro de costos',
         celda: (p) => <span className="font-mono font-medium">{p.idPuntoVenta}</span>,
+        orden: (p) => p.idPuntoVenta,
       },
       {
         titulo: 'Nombre',
@@ -117,8 +126,13 @@ function PuntosVenta({ puedeAdministrar }: { puedeAdministrar: boolean }) {
             {p.nombrePdv}
           </Link>
         ),
+        orden: (p) => p.nombrePdv,
       },
-      { titulo: 'Regional', celda: (p) => <BadgeRegional regional={p.regional} /> },
+      {
+        titulo: 'Regional',
+        celda: (p) => <BadgeRegional regional={p.regional} />,
+        orden: (p) => p.regional,
+      },
       {
         titulo: 'Categoría',
         celda: (p) =>
@@ -127,15 +141,18 @@ function PuntosVenta({ puedeAdministrar }: { puedeAdministrar: boolean }) {
           ) : (
             <span className="text-muted-foreground">Sin categoría</span>
           ),
+        orden: (p) => p.categoria,
       },
       {
         titulo: 'Asesores',
         celda: (p) => <Cuenta n={p.asesoresCount} />,
+        orden: (p) => p.asesoresCount,
         className: 'hidden md:table-cell',
       },
       {
         titulo: 'Registros',
         celda: (p) => <Cuenta n={p.registrosCount} />,
+        orden: (p) => p.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],
@@ -241,6 +258,7 @@ function Asesores({ puedeAdministrar }: { puedeAdministrar: boolean }) {
       {
         titulo: 'Nombre y apellido',
         celda: (a) => <span className="font-medium">{a.nombre}</span>,
+        orden: (a) => a.nombre,
       },
       {
         titulo: 'Punto de venta',
@@ -252,10 +270,12 @@ function Asesores({ puedeAdministrar }: { puedeAdministrar: boolean }) {
             {a.puntoVentaEtiqueta}
           </Link>
         ),
+        orden: (a) => a.puntoVentaEtiqueta,
       },
       {
         titulo: 'Regional',
         celda: (a) => <BadgeRegional regional={a.regional} />,
+        orden: (a) => a.regional,
         className: 'hidden md:table-cell',
       },
       {
@@ -270,11 +290,13 @@ function Asesores({ puedeAdministrar }: { puedeAdministrar: boolean }) {
           ) : (
             <span className="text-muted-foreground">—</span>
           ),
+        orden: (a) => a.desde,
         className: 'hidden sm:table-cell',
       },
       {
         titulo: 'Registros',
         celda: (a) => <Cuenta n={a.registrosCount} />,
+        orden: (a) => a.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],
@@ -348,8 +370,16 @@ function Categorias({ puedeAdministrar }: { puedeAdministrar: boolean }) {
     activo: (c) => c.activa,
     textoDe: (c) => c.nombre,
     columnas: [
-      { titulo: 'Nombre', celda: (c) => <span className="font-medium">{c.nombre}</span> },
-      { titulo: 'Productos', celda: (c) => <Cuenta n={c.productosCount} /> },
+      {
+        titulo: 'Nombre',
+        celda: (c) => <span className="font-medium">{c.nombre}</span>,
+        orden: (c) => c.nombre,
+      },
+      {
+        titulo: 'Productos',
+        celda: (c) => <Cuenta n={c.productosCount} />,
+        orden: (c) => c.productosCount,
+      },
     ],
     campos: [
       { clave: 'nombre', label: 'Nombre', tipo: 'texto', maxLength: 60, placeholder: 'Lámina' },
@@ -390,12 +420,18 @@ function Productos({ puedeAdministrar }: { puedeAdministrar: boolean }) {
       {
         titulo: 'Código',
         celda: (p) => <span className="font-mono font-medium">{p.idProducto}</span>,
+        orden: (p) => p.idProducto,
       },
-      { titulo: 'Nombre', celda: (p) => p.nombreProducto },
-      { titulo: 'Categoría', celda: (p) => <Badge variant="secondary">{p.categoria}</Badge> },
+      { titulo: 'Nombre', celda: (p) => p.nombreProducto, orden: (p) => p.nombreProducto },
+      {
+        titulo: 'Categoría',
+        celda: (p) => <Badge variant="secondary">{p.categoria}</Badge>,
+        orden: (p) => p.categoria,
+      },
       {
         titulo: 'Registros',
         celda: (p) => <Cuenta n={p.registrosCount} />,
+        orden: (p) => p.registrosCount,
         className: 'hidden md:table-cell',
       },
     ],

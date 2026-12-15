@@ -30,11 +30,13 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
 } from '@/shared/components/ui';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoNumero } from '@/shared/lib/formato';
 import { biTradeApi, type PuntoVenta, type PuntoVentaPayload } from '../api';
 import { useFuente } from '../fuente';
@@ -57,6 +59,15 @@ export default function PuntosVentaPage() {
   const [abierto, setAbierto] = useState(false);
   const [vaciarAbierto, setVaciarAbierto] = useState(false);
   const [porBorrar, setPorBorrar] = useState<PuntoVenta | null>(null);
+  const { ordenadas, cabecera } = useOrden(puntos, {
+    codigo: (p) => p.idPuntoVenta,
+    nombre: (p) => p.nombrePdv,
+    regional: (p) => p.regional,
+    materiales: (p) => p.materiales,
+    categoria: (p) => p.categoria,
+    asesor: (p) => p.asesorPdv,
+    ventas: (p) => p.ventasCount,
+  });
 
   const eliminar = useBiTradeMutation(
     (id: string) => recursos.puntosVenta.remove(id),
@@ -126,18 +137,24 @@ export default function PuntosVentaPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Código</TableHead>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Regional</TableHead>
-                <TableHead className="hidden md:table-cell">Materiales</TableHead>
-                {fuente.catalogoHc && <TableHead>Categoría</TableHead>}
-                {conAsesor(fuente.canal) && <TableHead>Asesor</TableHead>}
-                <TableHead>Ventas</TableHead>
+                <TableHeadOrden {...cabecera('codigo')}>Código</TableHeadOrden>
+                <TableHeadOrden {...cabecera('nombre')}>Nombre</TableHeadOrden>
+                <TableHeadOrden {...cabecera('regional')}>Regional</TableHeadOrden>
+                <TableHeadOrden {...cabecera('materiales')} className="hidden md:table-cell">
+                  Materiales
+                </TableHeadOrden>
+                {fuente.catalogoHc && (
+                  <TableHeadOrden {...cabecera('categoria')}>Categoría</TableHeadOrden>
+                )}
+                {conAsesor(fuente.canal) && (
+                  <TableHeadOrden {...cabecera('asesor')}>Asesor</TableHeadOrden>
+                )}
+                <TableHeadOrden {...cabecera('ventas')}>Ventas</TableHeadOrden>
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {puntos.map((punto) => (
+              {ordenadas.map((punto) => (
                 <TableRow key={punto.idPuntoVenta}>
                   <TableCell className="font-medium">{punto.idPuntoVenta}</TableCell>
                   <TableCell>{punto.nombrePdv}</TableCell>

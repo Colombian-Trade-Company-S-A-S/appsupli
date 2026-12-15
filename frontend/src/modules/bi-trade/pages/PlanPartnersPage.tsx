@@ -43,11 +43,13 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   type ChartConfig,
 } from '@/shared/components/ui';
 import { Encabezado, Kpi } from '@/shared/components/layout';
+import { useOrden } from '@/shared/hooks';
 import { formatoMonedaCorta, formatoNumero } from '@/shared/lib/formato';
 import { usePermisosBi } from '../permisos';
 import { partnersTableroApi, type FiltrosPartners, type ResultadoMetas } from '../api';
@@ -118,6 +120,27 @@ export default function PlanPartnersPage() {
         .map((p) => ({ value: p.value, label: p.label })),
     [opciones, filtros.regional],
   );
+
+  // El # es el puesto por unidades, como llega; ordenar por otra columna no lo cambia.
+  const promotores = tablero?.porPromotor;
+  const puesto = useMemo(
+    () => new Map((promotores ?? []).map((fila, indice) => [fila, indice + 1])),
+    [promotores],
+  );
+  const ordenPromotores = useOrden(promotores, {
+    documento: (f) => f.documento,
+    unidades: (f) => f.unidades,
+    puntos: (f) => f.puntos,
+    marcas: (f) => f.marcas,
+  });
+  const ordenDetalle = useOrden(tablero?.detalle, {
+    punto: (f) => f.punto,
+    marca: (f) => f.marca,
+    unidades: (f) => f.unidades,
+    meta: (f) => f.meta,
+    cumplimiento: (f) => f.cumplimiento,
+    falta: (f) => f.faltante,
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -354,16 +377,30 @@ export default function PlanPartnersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-6">#</TableHead>
-                <TableHead>Documento</TableHead>
-                <TableHead className="text-right">Unidades</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">Puntos</TableHead>
-                <TableHead className="hidden pr-6 text-right sm:table-cell">Marcas</TableHead>
+                <TableHeadOrden {...ordenPromotores.cabecera('documento')}>
+                  Documento
+                </TableHeadOrden>
+                <TableHeadOrden {...ordenPromotores.cabecera('unidades')} className="text-right">
+                  Unidades
+                </TableHeadOrden>
+                <TableHeadOrden
+                  {...ordenPromotores.cabecera('puntos')}
+                  className="hidden text-right sm:table-cell"
+                >
+                  Puntos
+                </TableHeadOrden>
+                <TableHeadOrden
+                  {...ordenPromotores.cabecera('marcas')}
+                  className="hidden pr-6 text-right sm:table-cell"
+                >
+                  Marcas
+                </TableHeadOrden>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(tablero?.porPromotor ?? []).map((fila, indice) => (
+              {ordenPromotores.ordenadas.map((fila) => (
                 <TableRow key={fila.documento}>
-                  <TableCell className="pl-6 text-muted-foreground">{indice + 1}</TableCell>
+                  <TableCell className="pl-6 text-muted-foreground">{puesto.get(fila)}</TableCell>
                   <TableCell className="tabular-nums">{fila.documento}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatoNumero(fila.unidades)}
@@ -393,16 +430,32 @@ export default function PlanPartnersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">Punto de venta</TableHead>
-                  <TableHead>Marca</TableHead>
-                  <TableHead className="text-right">Unidades</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Meta</TableHead>
-                  <TableHead className="text-right">Cumple</TableHead>
-                  <TableHead className="hidden pr-6 text-right sm:table-cell">Falta</TableHead>
+                  <TableHeadOrden {...ordenDetalle.cabecera('punto')} className="pl-6">
+                    Punto de venta
+                  </TableHeadOrden>
+                  <TableHeadOrden {...ordenDetalle.cabecera('marca')}>Marca</TableHeadOrden>
+                  <TableHeadOrden {...ordenDetalle.cabecera('unidades')} className="text-right">
+                    Unidades
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenDetalle.cabecera('meta')}
+                    className="hidden text-right sm:table-cell"
+                  >
+                    Meta
+                  </TableHeadOrden>
+                  <TableHeadOrden {...ordenDetalle.cabecera('cumplimiento')} className="text-right">
+                    Cumple
+                  </TableHeadOrden>
+                  <TableHeadOrden
+                    {...ordenDetalle.cabecera('falta')}
+                    className="hidden pr-6 text-right sm:table-cell"
+                  >
+                    Falta
+                  </TableHeadOrden>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(tablero?.detalle ?? []).map((fila) => (
+                {ordenDetalle.ordenadas.map((fila) => (
                   <TableRow key={`${fila.codigo}-${fila.marca}`}>
                     <TableCell className="pl-6">
                       {fila.punto}

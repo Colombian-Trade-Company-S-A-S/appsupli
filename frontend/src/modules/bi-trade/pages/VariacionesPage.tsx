@@ -20,6 +20,7 @@ import {
   TableFooter,
   TableHead,
   TableHeader,
+  TableHeadOrden,
   TableRow,
   ToggleGroup,
   ToggleGroupItem,
@@ -27,7 +28,7 @@ import {
   InputMes,
 } from '@/shared/components/ui';
 import { Encabezado } from '@/shared/components/layout';
-import { useAncho } from '@/shared/hooks';
+import { useAncho, useOrden, type ValorOrden } from '@/shared/hooks';
 import { cn } from '@/shared/lib/utils';
 import type { CeldaVariacion, CortesAnalisis, FilaVariacion, Variaciones } from '../api';
 import { useVariaciones } from '../hooks';
@@ -619,7 +620,21 @@ function MatrizVariaciones({
         : corte === 'marca'
           ? datos.porMarca
           : datos.porProducto;
-  const visibles = todos ? filas : filas.slice(0, FILAS_VISIBLES);
+  const totalDe = (fila: { totalDinero: number; totalCantidad: number }) =>
+    medida === 'dinero' ? fila.totalDinero : fila.totalCantidad;
+  // Se ordena por el nombre, por el total o por cualquiera de los meses.
+  const columnas: Record<string, (fila: FilaVariacion) => ValorOrden> = {
+    nombre: (fila) => fila.label,
+    total: totalDe,
+    ...Object.fromEntries(
+      (datos?.meses ?? []).map((_, i) => [
+        `mes-${i}`,
+        (fila: FilaVariacion) => valorDe(fila.meses[i], medida),
+      ]),
+    ),
+  };
+  const { ordenadas, cabecera } = useOrden(filas, columnas);
+  const visibles = todos ? ordenadas : ordenadas.slice(0, FILAS_VISIBLES);
   const anios = Object.entries(
     (datos?.meses ?? []).reduce<Record<number, number>>((cuenta, mes) => {
       cuenta[mes.anio] = (cuenta[mes.anio] ?? 0) + 1;
@@ -631,8 +646,6 @@ function MatrizVariaciones({
   const alFinal = 'sticky right-0 z-10 border-l bg-card shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.18)]';
   const mesCelda = (i: number) =>
     cn('px-2 text-right', (i === 0 || datos?.meses[i].mes === 1) && 'border-l');
-  const totalDe = (fila: { totalDinero: number; totalCantidad: number }) =>
-    medida === 'dinero' ? fila.totalDinero : fila.totalCantidad;
 
   return (
     <Card>
@@ -684,16 +697,22 @@ function MatrizVariaciones({
                 <TableHead className={alFinal} />
               </TableRow>
               <TableRow>
-                <TableHead className={cn(fija, 'min-w-36')}>
+                <TableHeadOrden {...cabecera('nombre')} className={cn(fija, 'min-w-36')}>
                   {CORTES.find((c) => c.value === corte)?.label}
-                </TableHead>
+                </TableHeadOrden>
                 {datos.meses.map((mes, i) => (
-                  <TableHead key={mes.valor} className={cn(mesCelda(i), 'capitalize')}>
+                  <TableHeadOrden
+                    key={mes.valor}
+                    {...cabecera(`mes-${i}`)}
+                    className={cn(mesCelda(i), 'capitalize')}
+                  >
                     {mes.nombre.slice(0, 3)}
                     {mes.valor === enCurso && <span className="text-primary">*</span>}
-                  </TableHead>
+                  </TableHeadOrden>
                 ))}
-                <TableHead className={cn(alFinal, 'text-right')}>Total</TableHead>
+                <TableHeadOrden {...cabecera('total')} className={cn(alFinal, 'text-right')}>
+                  Total
+                </TableHeadOrden>
               </TableRow>
             </TableHeader>
             <TableBody>

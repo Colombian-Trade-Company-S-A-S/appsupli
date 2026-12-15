@@ -21,10 +21,12 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadOrden,
   TableHeader,
   TableRow,
   InputFecha,
 } from '@/shared/components/ui';
+import { useOrdenServidor } from '@/shared/hooks';
 import { ConfirmarBorrado } from '@/shared/components/feedback';
 import { Encabezado, EstadoTabla, Kpi } from '@/shared/components/layout';
 import {
@@ -86,11 +88,27 @@ export default function MetasPage() {
   const { data: productos = [] } = useProductos();
   const { data: puntos = [] } = usePuntosVenta();
 
+  // El orden lo pone la API (es el de todas las páginas); cambiarlo vuelve a la primera.
+  const { ordering, cabecera } = useOrdenServidor(
+    {
+      periodo: { campo: 'fecha_meta' },
+      punto: { campo: 'id_punto_venta__nombre_pdv', texto: true },
+      regional: { campo: 'id_punto_venta__regional', texto: true },
+      producto: { campo: 'id_producto__nombre_producto', texto: true },
+      marca: { campo: 'id_producto__marca_id', texto: true },
+      unidades: { campo: 'meta_cantidad' },
+      dinero: { campo: 'dinero_meta' },
+      puntos: { campo: 'puntos_meta' },
+    },
+    () => setPagina(1),
+  );
+
   const consulta = soloConValor(filtros);
   // Las tarjetas y la exportación comparten el filtro pero ignoran la página:
   // suman y descargan todo lo filtrado, no las 15 filas visibles.
   const { data: hoja, isFetching } = useListado<MetaComercial>('metas', {
     ...consulta,
+    ordering,
     page: pagina,
   });
   const { data: resumen } = useResumen<ResumenMetas>('metas', consulta);
@@ -137,7 +155,7 @@ export default function MetasPage() {
             Nueva meta
           </Button>
         )}
-        <BotonesExcel recurso="metas" filtrosExport={consulta} />
+        <BotonesExcel recurso="metas" filtrosExport={{ ...consulta, ordering }} />
         {puedeEditar && (
           <Button
             variant="destructive"
@@ -266,15 +284,28 @@ export default function MetasPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Periodo</TableHead>
-                <TableHead>Punto de venta</TableHead>
-                <TableHead className="hidden xl:table-cell">Regional</TableHead>
-                <TableHead>Producto</TableHead>
-                <TableHead className="hidden lg:table-cell">Marca</TableHead>
-                <TableHead className="text-right">Unidades</TableHead>
-                <TableHead className="text-right">Dinero</TableHead>
+                <TableHeadOrden {...cabecera('periodo')}>Periodo</TableHeadOrden>
+                <TableHeadOrden {...cabecera('punto')}>Punto de venta</TableHeadOrden>
+                <TableHeadOrden {...cabecera('regional')} className="hidden xl:table-cell">
+                  Regional
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('producto')}>Producto</TableHeadOrden>
+                <TableHeadOrden {...cabecera('marca')} className="hidden lg:table-cell">
+                  Marca
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('unidades')} className="text-right">
+                  Unidades
+                </TableHeadOrden>
+                <TableHeadOrden {...cabecera('dinero')} className="text-right">
+                  Dinero
+                </TableHeadOrden>
                 {fuente.conPuntos && (
-                  <TableHead className="hidden text-right md:table-cell">Puntos</TableHead>
+                  <TableHeadOrden
+                    {...cabecera('puntos')}
+                    className="hidden text-right md:table-cell"
+                  >
+                    Puntos
+                  </TableHeadOrden>
                 )}
                 {puedeEditar && <TableHead className="text-right">Acciones</TableHead>}
               </TableRow>
