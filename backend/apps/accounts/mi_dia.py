@@ -8,7 +8,9 @@ Es una sola consulta para los tres: cada uno lee lo suyo de la misma caché.
       festivos), que es el mismo de los plazos de Objetivos y KPIs.
     · Los pendientes de cada app a la que entra, con su plazo:
         Objetivos y KPIs → objetivos por aceptar, rechazos de su equipo por
-                           corregir, resultados por cargar y por aprobar.
+                           corregir, resultados por cargar y por aprobar,
+                           solicitudes de edición por aprobar y ediciones
+                           aprobadas por hacer.
         Valoración       → evaluaciones por responder en un ciclo abierto.
 
 Solo cuenta lo que sigue a tiempo: lo vencido ya lo acepta o lo aprueba el
@@ -73,13 +75,17 @@ def _pendientes_performance(user, hoy: date) -> list[dict]:
         aprobador_id,
         asesores_y_promotores,
         es_asesor_o_promotor,
+        puede_aprobar_ediciones,
     )
     from apps.performance.models import (  # noqa: PLC0415
         EstadoAceptacion,
+        EstadoPeriodo,
+        EstadoSolicitudEdicion,
         EstadoValidacion,
         Objetivo,
         Periodo,
         Resultado,
+        SolicitudEdicion,
     )
     from apps.performance.periodos import (  # noqa: PLC0415
         excepcion_vigente,
@@ -205,6 +211,46 @@ def _pendientes_performance(user, hoy: date) -> list[dict]:
                 cantidad,
                 RUTA_PENDIENTES,
                 min(plazos_aprobar),
+            )
+        )
+
+    # Editar objetivos con el mes congelado (ver `apps.performance.edicion`).
+    # Un mes cerrado ya no se toca: lo de esos meses no se le pide a nadie.
+    cerrados = [p for p, r in registros.items() if r.estado == EstadoPeriodo.CERRADO]
+    solicitudes = SolicitudEdicion.objects.exclude(objetivo__periodo__in=cerrados)
+    if puede_aprobar_ediciones(user):
+        por_aprobar = (
+            solicitudes.filter(estado=EstadoSolicitudEdicion.PENDIENTE)
+            .exclude(solicitado_por=user)
+            .count()
+        )
+        if por_aprobar:
+            pendientes.append(
+                _pendiente(
+                    'ediciones-por-aprobar',
+                    'objetivos-kpis',
+                    'Solicitudes de edición',
+                    f'{_plural(por_aprobar, "objetivo espera", "objetivos esperan")} tu '
+                    'aprobación para editarse',
+                    por_aprobar,
+                    RUTA_EQUIPO,
+                    None,
+                )
+            )
+    aprobadas = solicitudes.filter(
+        estado=EstadoSolicitudEdicion.APROBADA, solicitado_por=user
+    ).count()
+    if aprobadas:
+        pendientes.append(
+            _pendiente(
+                'ediciones-aprobadas',
+                'objetivos-kpis',
+                'Ediciones aprobadas',
+                f'{_plural(aprobadas, "objetivo que puedes", "objetivos que puedes")} editar '
+                'una vez',
+                aprobadas,
+                RUTA_EQUIPO,
+                None,
             )
         )
     return pendientes

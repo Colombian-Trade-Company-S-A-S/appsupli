@@ -18,7 +18,14 @@ from django.db import transaction
 
 from apps.accounts.models import Application, Permission, Role, User
 
-from ...api_permissions import APP_CODE, AUTOGESTION, MANAGE_ALL, PERIODOS, VIEW_ALL
+from ...api_permissions import (
+    APP_CODE,
+    APROBAR_EDICION,
+    AUTOGESTION,
+    MANAGE_ALL,
+    PERIODOS,
+    VIEW_ALL,
+)
 
 CONTENEDOR = 'supli-performance'
 
@@ -27,6 +34,8 @@ PERMISOS = [
     (VIEW_ALL, 'Ver los objetivos de toda la organización'),
     (PERIODOS, 'Abrir, activar y cerrar el periodo de medición'),
     (AUTOGESTION, 'Definir los objetivos propios, con el resultado aprobado al cargarlo'),
+    # No va en ningún rol: no todo People lo tiene, se da persona por persona.
+    (APROBAR_EDICION, 'Aprobar ediciones de objetivos'),
 ]
 
 # El líder no necesita rol: sus permisos salen de tener personas a cargo

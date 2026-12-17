@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CircleXIcon, InfoIcon, SaveIcon, XIcon } from 'lucide-react';
+import { CircleXIcon, InfoIcon, SaveIcon, UnlockIcon, XIcon } from 'lucide-react';
 import {
   Alert,
   AlertDescription,
@@ -73,7 +73,13 @@ export function FormularioObjetivo({
   // Cualquier cambio a un objetivo que entró a la aceptación lo devuelve a
   // «por aceptar»; el comentario le explica al colaborador qué cambió.
   const rechazo = objetivo?.estadoAceptacion === 'rechazado' ? ultimoRechazo(objetivo) : undefined;
-  const enAceptacion = !!objetivo && objetivo.estadoAceptacion !== null;
+  // Con el mes congelado solo se llega aquí con una edición aprobada: se
+  // guarda una vez y no vuelve a la aceptación (ver `edicion.py`).
+  const edicionAprobada =
+    objetivo && !objetivo.editable && objetivo.puedeEditarConPermiso
+      ? objetivo.solicitudesEdicion[0]
+      : undefined;
+  const enAceptacion = !!objetivo && objetivo.estadoAceptacion !== null && !edicionAprobada;
 
   // El responsable del resultado no se escoge: es siempre el jefe directo del
   // colaborador (sale de la jerarquía, y el backend lo impone igual).
@@ -106,6 +112,25 @@ export function FormularioObjetivo({
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      {edicionAprobada && (
+        <Alert>
+          <UnlockIcon />
+          <AlertTitle>
+            Edición aprobada
+            {edicionAprobada.resueltaPorNombre ? ` por ${edicionAprobada.resueltaPorNombre}` : ''}
+          </AlertTitle>
+          <AlertDescription className="text-pretty">
+            Puedes guardar una sola vez: queda en el historial cómo estaba y cómo quedó, y{' '}
+            {colaborador.nombre} no tiene que volver a aceptarlo. Si cambias el peso, revisa que el
+            mes siga sumando 100%.
+            {edicionAprobada.comentarioResolucion && (
+              <span className="mt-1 block whitespace-pre-line">
+                Comentario: {edicionAprobada.comentarioResolucion}
+              </span>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       {rechazo && (
         <Alert variant="destructive">
           <CircleXIcon />
@@ -204,7 +229,7 @@ export function FormularioObjetivo({
           </span>
         </div>
 
-        {enAceptacion && (
+        {(enAceptacion || edicionAprobada) && (
           <Field className="min-w-0 md:col-span-2">
             <FieldLabel htmlFor="obj-comentario">
               Comentario para {colaborador.nombre} (opcional)
@@ -222,8 +247,9 @@ export function FormularioObjetivo({
               onChange={(e) => setComentario(e.target.value)}
             />
             <FieldDescription>
-              Al guardar cambios, el objetivo le vuelve a llegar para que lo acepte o lo rechace. El
-              comentario queda en el historial.
+              {edicionAprobada
+                ? 'Queda en el historial junto con lo que cambió.'
+                : 'Al guardar cambios, el objetivo le vuelve a llegar para que lo acepte o lo rechace. El comentario queda en el historial.'}
             </FieldDescription>
           </Field>
         )}

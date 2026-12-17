@@ -9,7 +9,12 @@ export type Semaforo = 'verde' | 'naranja' | 'rojo';
 export type EstadoValidacion = 'pendiente' | 'validado' | 'rechazado';
 /** Lo que respondió el colaborador al objetivo que le asignaron. */
 export type EstadoAceptacion = 'pendiente' | 'aceptado' | 'rechazado';
-export type AccionObjetivo = 'asignado' | 'corregido' | 'aceptado' | 'rechazado';
+export type AccionObjetivo = 'asignado' | 'corregido' | 'aceptado' | 'rechazado' | 'editado';
+/**
+ * Un pedido de editar un objetivo con el mes congelado: por aprobar, aprobado
+ * (quien lo pidió puede editar una vez), no aceptado, o ya usado.
+ */
+export type EstadoSolicitudEdicion = 'pendiente' | 'aprobada' | 'rechazada' | 'usada';
 /** Los cortes de acumulación: el Q es trimestral. */
 export type TipoCorte = 'mes' | 'trimestre' | 'semestre' | 'anio';
 
@@ -69,6 +74,14 @@ export interface Objetivo {
   plazoRespuesta: string | null;
   /** Cada paso de la aceptación, del más viejo al más nuevo. */
   historial: PasoObjetivo[];
+  /** Los pedidos de editarlo con el mes congelado, del más reciente al más viejo. */
+  solicitudesEdicion: SolicitudEdicion[];
+  /** Si quien consulta puede pedir editarlo: el mes está congelado y no hay otra abierta. */
+  puedeSolicitarEdicion: boolean;
+  /** Si quien consulta puede aprobar o rechazar la solicitud que está por aprobar. */
+  puedeResolverEdicion: boolean;
+  /** Si quien consulta tiene una edición aprobada sin usar: puede editarlo una vez. */
+  puedeEditarConPermiso: boolean;
   resultado: Resultado | null;
   cumplimiento: number | null;
   semaforo: Semaforo | null;
@@ -88,6 +101,51 @@ export interface PasoObjetivo {
   kpi: string;
   peso: string;
   createdAt: string;
+}
+
+/** Lo que cambia una edición con permiso, como estaba antes y como quedó. */
+export interface CamposEditables {
+  objetivo: string;
+  kpi: string;
+  peso: string;
+  fuenteDatos: string;
+}
+
+/** Un pedido de editar el objetivo con el mes congelado (ver `edicion.py`). */
+export interface SolicitudEdicion {
+  id: number;
+  objetivo: number;
+  estado: EstadoSolicitudEdicion;
+  estadoLabel: string;
+  motivo: string;
+  solicitadoPor: number | null;
+  solicitadoPorNombre: string;
+  createdAt: string;
+  resueltaPor: number | null;
+  resueltaPorNombre: string;
+  fechaResolucion: string | null;
+  comentarioResolucion: string;
+  fechaEdicion: string | null;
+  /** Vacíos hasta que quien la pidió guarda la edición. */
+  antes: CamposEditables | null;
+  despues: CamposEditables | null;
+}
+
+/** La solicitud con lo necesario para ubicar el objetivo, para la tarjeta de solicitudes. */
+export interface SolicitudEdicionListado extends SolicitudEdicion {
+  objetivoTexto: string;
+  kpi: string;
+  peso: string;
+  periodo: string;
+  colaborador: number;
+  colaboradorNombre: string;
+}
+
+export interface SolicitudesEdicion {
+  /** Las que esperan respuesta, si tiene el permiso de aprobarlas (nunca las suyas). */
+  porAprobar: SolicitudEdicionListado[];
+  /** Las suyas: por aprobar, aprobadas sin usar y las no aceptadas de los últimos 30 días. */
+  mias: SolicitudEdicionListado[];
 }
 
 /** El soporte de un resultado: siempre un enlace a SharePoint u OneDrive. */
@@ -260,6 +318,8 @@ export interface Capacidades {
   puedeGestionarPeriodos: boolean;
   /** El CEO: define sus propios objetivos y su resultado queda aprobado al cargarlo. */
   puedeAutogestionar: boolean;
+  /** Aprueba o rechaza las ediciones de objetivos con el mes congelado (o es administrador). */
+  puedeAprobarEdiciones: boolean;
   esLider: boolean;
 }
 
@@ -474,6 +534,20 @@ export const performanceApi = {
     estado: Exclude<EstadoAceptacion, 'pendiente'>,
     motivo = '',
   ) => api.post<Objetivo>(`${RUTA}/objetivos/${objetivo}/responder`, { estado, motivo }),
+  /** Pide permiso para editar un objetivo cuyo mes ya se congeló; el motivo es opcional. */
+  solicitarEdicion: (objetivo: number, motivo = '') =>
+    api.post<Objetivo>(`${RUTA}/objetivos/${objetivo}/solicitar-edicion`, { motivo }),
+  /** Quien tiene el permiso aprueba o rechaza la solicitud, con un comentario opcional. */
+  resolverEdicion: (
+    solicitud: number,
+    estado: Extract<EstadoSolicitudEdicion, 'aprobada' | 'rechazada'>,
+    comentario = '',
+  ) =>
+    api.post<Objetivo>(`${RUTA}/solicitudes-edicion/${solicitud}/resolver`, {
+      estado,
+      comentario,
+    }),
+  solicitudesEdicion: () => api.get<SolicitudesEdicion>(`${RUTA}/solicitudes-edicion`),
   /** Sin `alcance` responde con lo que la persona ve por defecto (People y el CEO, la compañía). */
   pendientes: (periodo: string, alcance?: AlcancePendientes) =>
     api.get<Pendientes>(`${RUTA}/pendientes`, alcance ? { periodo, alcance } : { periodo }),

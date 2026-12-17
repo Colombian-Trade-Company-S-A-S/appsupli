@@ -358,6 +358,9 @@ class AccionObjetivo(models.TextChoices):
     CORREGIDO = 'corregido', 'Objetivo corregido'
     ACEPTADO = 'aceptado', 'Aceptado'
     RECHAZADO = 'rechazado', 'Rechazado'
+    # La edición de un mes ya congelado, con el permiso que aprobó People
+    # (ver `SolicitudEdicion`).
+    EDITADO = 'editado', 'Editado con permiso'
 
 
 class HistorialObjetivo(TimeStampedModel):
@@ -393,6 +396,79 @@ class HistorialObjetivo(TimeStampedModel):
 
     def __str__(self) -> str:
         return f'{self.get_accion_display()} · objetivo {self.objetivo_id}'
+
+
+class EstadoSolicitudEdicion(models.TextChoices):
+    PENDIENTE = 'pendiente', 'Por aprobar'
+    APROBADA = 'aprobada', 'Aprobada'
+    RECHAZADA = 'rechazada', 'No aceptada'
+    USADA = 'usada', 'Editado'
+
+
+class SolicitudEdicion(TimeStampedModel):
+    """
+    El pedido de editar un objetivo cuyo mes ya se congeló.
+
+    Lo hace el jefe (o People, o un administrador) con el botón «Editar» de la
+    fila; lo aprueba o lo rechaza quien tiene el permiso de aprobar ediciones.
+    Aprobado, quien lo pidió puede editar el objetivo una sola vez: al guardar,
+    la solicitud queda «usada» con cómo estaba el objetivo antes y cómo quedó.
+    Las reglas viven en `edicion.py`.
+    """
+
+    objetivo = models.ForeignKey(
+        Objetivo,
+        on_delete=models.CASCADE,
+        related_name='solicitudes_edicion',
+        verbose_name='objetivo',
+    )
+    solicitado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='solicitudes_edicion_hechas',
+        verbose_name='solicitado por',
+    )
+    motivo = models.TextField('motivo', blank=True)
+    estado = models.CharField(
+        'estado',
+        max_length=20,
+        choices=EstadoSolicitudEdicion.choices,
+        default=EstadoSolicitudEdicion.PENDIENTE,
+    )
+    resuelta_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='solicitudes_edicion_resueltas',
+        verbose_name='aprobada o rechazada por',
+    )
+    fecha_resolucion = models.DateTimeField('fecha de la respuesta', null=True, blank=True)
+    comentario_resolucion = models.TextField('comentario de quien respondió', blank=True)
+    fecha_edicion = models.DateTimeField('fecha de la edición', null=True, blank=True)
+    # El objetivo, el KPI, el peso y la fuente antes y después de la edición:
+    # `{objetivo, kpi, peso, fuente_datos}`. Vacíos hasta que se usa el permiso.
+    antes = models.JSONField('antes de la edición', null=True, blank=True)
+    despues = models.JSONField('después de la edición', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'solicitud de edición'
+        verbose_name_plural = 'solicitudes de edición'
+        ordering = ('-created_at', '-id')
+        constraints = [
+            # Una sola abierta (por aprobar o aprobada sin usar) por objetivo:
+            # así dos clics seguidos no dejan dos solicitudes.
+            models.UniqueConstraint(
+                fields=('objetivo',),
+                condition=models.Q(estado__in=('pendiente', 'aprobada')),
+                name='uq_solicitud_edicion_abierta',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'Edición {self.get_estado_display().lower()} · objetivo {self.objetivo_id}'
 
 
 class AccionHistorial(models.TextChoices):

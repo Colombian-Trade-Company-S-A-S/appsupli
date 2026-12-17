@@ -13,6 +13,11 @@ reparte con roles desde Administración.
                       de `User.manager`, igual que en valoración
     Miembro         → ve los propios
 
+Editar un objetivo de un mes ya congelado pide permiso: el jefe (o People, o
+un administrador) lo solicita y lo aprueba quien tenga «Aprobar ediciones de
+objetivos». No viene con el rol de People: se da persona por persona. Los
+administradores lo tienen siempre (ver `edicion.py`).
+
 Consultar los objetivos propios no necesita permiso: basta con tener el
 sub-módulo asignado.
 
@@ -30,6 +35,7 @@ MANAGE_ALL = 'performance:objetivos:manage_all'
 VIEW_ALL = 'performance:objetivos:view_all'
 PERIODOS = 'performance:periodos:manage'
 AUTOGESTION = 'performance:objetivos:autogestion'
+APROBAR_EDICION = 'performance:objetivos:aprobar_edicion'
 
 #: Cómo empieza el cargo (de Odoo) de los asesores y promotores de punto de
 #: venta: «Asesor Comercial - CAV …», «Asesora Comercial …», «Promotor …».
@@ -66,6 +72,11 @@ def puede_ver_todo(user) -> bool:
 def puede_gestionar_periodos(user) -> bool:
     """People: abrir el mes, habilitar su edición por unos días, activarlo y cerrarlo."""
     return has_perm(user, PERIODOS)
+
+
+def puede_aprobar_ediciones(user) -> bool:
+    """Aprueba o rechaza que alguien edite un objetivo de un mes ya congelado."""
+    return has_perm(user, APROBAR_EDICION)
 
 
 def puede_autogestionar(user) -> bool:
@@ -229,6 +240,7 @@ def capacidades(user) -> dict:
         'puede_ver_todo': puede_ver_todo(user),
         'puede_gestionar_periodos': puede_gestionar_periodos(user),
         'puede_autogestionar': puede_autogestionar(user),
+        'puede_aprobar_ediciones': puede_aprobar_ediciones(user),
         'es_lider': es_lider(user),
     }
 

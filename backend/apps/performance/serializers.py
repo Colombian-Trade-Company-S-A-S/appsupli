@@ -21,6 +21,12 @@ from .api_permissions import (
     puede_validar_resultado,
 )
 from .cumplimiento import semaforo
+from .edicion import (
+    por_que_no_resuelve,
+    por_que_no_solicita,
+    puede_editar_con_permiso,
+    ultima_solicitud,
+)
 from .models import (
     CUMPLIMIENTO_MAXIMO,
     MAXIMO_OBJETIVOS,
@@ -34,6 +40,7 @@ from .models import (
     Objetivo,
     Periodo,
     Resultado,
+    SolicitudEdicion,
     TipoMedicion,
     Unidad,
 )
@@ -137,6 +144,69 @@ class HistorialObjetivoSerializer(serializers.ModelSerializer):
 
     def get_autor_nombre(self, obj) -> str:
         return _nombre_del_autor(obj)
+
+
+class SolicitudEdicionSerializer(serializers.ModelSerializer):
+    """
+    Un pedido de editar el objetivo con su mes congelado: quién lo pidió y por
+    qué, quién lo aprobó o lo rechazó, y, si ya se usó, cómo estaba y cómo quedó.
+    """
+
+    estado_label = serializers.CharField(source='get_estado_display', read_only=True)
+    solicitado_por_nombre = serializers.CharField(
+        source='solicitado_por.full_name', default='', read_only=True
+    )
+    resuelta_por_nombre = serializers.CharField(
+        source='resuelta_por.full_name', default='', read_only=True
+    )
+
+    class Meta:
+        model = SolicitudEdicion
+        fields = (
+            'id',
+            'objetivo',
+            'estado',
+            'estado_label',
+            'motivo',
+            'solicitado_por',
+            'solicitado_por_nombre',
+            'created_at',
+            'resuelta_por',
+            'resuelta_por_nombre',
+            'fecha_resolucion',
+            'comentario_resolucion',
+            'fecha_edicion',
+            'antes',
+            'despues',
+        )
+        read_only_fields = fields
+
+
+class SolicitudEdicionListadoSerializer(SolicitudEdicionSerializer):
+    """La solicitud con lo necesario para ubicar el objetivo: de quién es, de qué mes y qué dice."""
+
+    objetivo_texto = serializers.CharField(source='objetivo.objetivo', read_only=True)
+    kpi = serializers.CharField(source='objetivo.kpi', read_only=True)
+    peso = serializers.DecimalField(
+        source='objetivo.peso', max_digits=5, decimal_places=2, read_only=True
+    )
+    periodo = serializers.DateField(source='objetivo.periodo', read_only=True)
+    colaborador = serializers.IntegerField(source='objetivo.colaborador_id', read_only=True)
+    colaborador_nombre = serializers.CharField(
+        source='objetivo.colaborador.full_name', read_only=True
+    )
+
+    class Meta(SolicitudEdicionSerializer.Meta):
+        fields = (
+            *SolicitudEdicionSerializer.Meta.fields,
+            'objetivo_texto',
+            'kpi',
+            'peso',
+            'periodo',
+            'colaborador',
+            'colaborador_nombre',
+        )
+        read_only_fields = fields
 
 
 class EvidenciaSerializer(serializers.ModelSerializer):
@@ -263,6 +333,12 @@ class ObjetivoSerializer(serializers.ModelSerializer):
     `historial` es el de la aceptación del objetivo (el del resultado va dentro
     de `resultado`). `comentario` solo se escribe: es lo que el jefe le dice al
     colaborador al asignar o corregir, y queda en ese historial.
+
+    `solicitudes_edicion` son los pedidos de editarlo con el mes congelado, de
+    la más reciente a la más vieja (ver `edicion.py`); `puede_solicitar_edicion`,
+    `puede_resolver_edicion` y `puede_editar_con_permiso` dicen qué puede hacer
+    con ellos quien pregunta. Para guardar con el permiso, la vista pone la
+    solicitud aprobada en el contexto (`edicion_aprobada`).
     """
 
     colaborador_nombre = serializers.CharField(source='colaborador.full_name', read_only=True)
@@ -280,6 +356,10 @@ class ObjetivoSerializer(serializers.ModelSerializer):
     puede_responder = serializers.SerializerMethodField()
     plazo_respuesta = serializers.SerializerMethodField()
     historial = HistorialObjetivoSerializer(many=True, read_only=True)
+    solicitudes_edicion = SolicitudEdicionSerializer(many=True, read_only=True)
+    puede_solicitar_edicion = serializers.SerializerMethodField()
+    puede_resolver_edicion = serializers.SerializerMethodField()
+    puede_editar_con_permiso = serializers.SerializerMethodField()
     comentario = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=2000
     )
@@ -312,6 +392,10 @@ class ObjetivoSerializer(serializers.ModelSerializer):
             'puede_responder',
             'plazo_respuesta',
             'historial',
+            'solicitudes_edicion',
+            'puede_solicitar_edicion',
+            'puede_resolver_edicion',
+            'puede_editar_con_permiso',
             'comentario',
             'resultado',
             'cumplimiento',
@@ -364,6 +448,36 @@ class ObjetivoSerializer(serializers.ModelSerializer):
             and puede_responder(usuario, obj, timezone.localdate(), self._registro(obj))
         )
 
+    def get_puede_solicitar_edicion(self, obj) -> bool:
+        """Si quien pregunta puede pedir editarlo: su mes está congelado y no hay otra abierta."""
+        usuario = self._usuario()
+        return bool(
+            usuario
+            and not por_que_no_solicita(
+                usuario, obj, timezone.localdate(), self._registro(obj)
+            )
+        )
+
+    def get_puede_resolver_edicion(self, obj) -> bool:
+        """Si quien pregunta puede aprobar o rechazar la solicitud que está por aprobar."""
+        usuario = self._usuario()
+        solicitud = ultima_solicitud(obj)
+        return bool(
+            usuario
+            and solicitud is not None
+            and not por_que_no_resuelve(usuario, solicitud, self._registro(obj))
+        )
+
+    def get_puede_editar_con_permiso(self, obj) -> bool:
+        """Si quien pregunta tiene una edición aprobada sin usar sobre este objetivo congelado."""
+        usuario = self._usuario()
+        return bool(
+            usuario
+            and puede_editar_con_permiso(
+                usuario, obj, timezone.localdate(), self._registro(obj)
+            )
+        )
+
     def get_plazo_respuesta(self, obj):
         """
         Hasta qué día se acepta o se rechaza, mientras está por aceptar.
@@ -411,7 +525,15 @@ class ObjetivoSerializer(serializers.ModelSerializer):
         periodo = datos.get('periodo') or getattr(instancia, 'periodo', None)
 
         # El mes se congela solo cuando empieza (A9), y People puede reabrirlo.
-        if periodo:
+        # Con una edición aprobada se cambia el objetivo una vez, pero no se
+        # lleva a otra persona ni a otro mes: lo aprobado fue esta fila.
+        if self.context.get('edicion_aprobada') is not None and instancia is not None:
+            if colaborador.pk != instancia.colaborador_id or periodo != instancia.periodo:
+                raise serializers.ValidationError(
+                    'Con la edición aprobada se cambia el objetivo, el KPI, el peso o la '
+                    'fuente; no la persona ni el mes.'
+                )
+        elif periodo:
             registro = Periodo.objects.filter(periodo=periodo).first()
             puede, motivo = puede_editarse(periodo, registro, timezone.localdate())
             if not puede:

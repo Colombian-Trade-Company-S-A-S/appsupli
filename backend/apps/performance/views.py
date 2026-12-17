@@ -6,16 +6,16 @@ dependen de más de una fila —la ponderación que debe sumar 100 y el
 congelamiento del mes— se validan acá, no con restricciones de la base, porque
 miran el conjunto de objetivos de una persona.
 """
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Prefetch, Q, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, parser_classes, permission_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -34,6 +34,7 @@ from .api_permissions import (
     capacidades,
     es_asesor_o_promotor,
     es_lider,
+    puede_aprobar_ediciones,
     puede_autogestionar,
     puede_cargar_resultado,
     puede_dar_feedback,
@@ -44,6 +45,13 @@ from .api_permissions import (
     puede_ver_todo,
 )
 from .cumplimiento import cortes_semaforo, cumplimiento_total, semaforo
+from .edicion import (
+    ABIERTAS,
+    aprobada_para_guardar,
+    campos,
+    por_que_no_resuelve,
+    por_que_no_solicita,
+)
 from .models import (
     CUMPLIMIENTO_MAXIMO,
     MAXIMO_OBJETIVOS,
@@ -53,6 +61,7 @@ from .models import (
     EstadoAceptacion,
     EstadoObjetivo,
     EstadoPeriodo,
+    EstadoSolicitudEdicion,
     EstadoValidacion,
     Evidencia,
     HistorialObjetivo,
@@ -61,6 +70,7 @@ from .models import (
     Periodo,
     Resultado,
     Semaforo,
+    SolicitudEdicion,
     TipoEvidencia,
 )
 from .periodos import (
@@ -87,6 +97,7 @@ from .serializers import (
     PeriodoSerializer,
     PersonaSerializer,
     ResultadoSerializer,
+    SolicitudEdicionListadoSerializer,
 )
 
 ACCESO = [IsAuthenticated, HasPerformanceApp]
@@ -168,6 +179,13 @@ def objetivos_para_serializar():
         'resultado__evidencias',
         usuarios_sin_foto('resultado__historial__autor'),
         usuarios_sin_foto('historial__autor'),
+        # Las solicitudes de edición, con quién la pidió y quién respondió.
+        Prefetch(
+            'solicitudes_edicion',
+            queryset=sin_fotos(
+                SolicitudEdicion.objects.select_related('solicitado_por', 'resuelta_por')
+            ),
+        ),
     )
 
 
@@ -251,6 +269,32 @@ class ObjetivoViewSet(viewsets.ModelViewSet):
             consulta = consulta.filter(periodo=_a_periodo(periodo))
         return consulta
 
+    #: La edición aprobada que se usa al guardar (ver `update`); `None` si no hay.
+    edicion_aprobada = None
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """
+        Con el mes congelado, guarda solo con una edición aprobada sin usar.
+
+        Se busca antes de validar porque el serializer la necesita para dejar
+        pasar el mes congelado. Va en la misma transacción del guardado: la
+        solicitud queda bloqueada hasta que se marque como usada.
+        """
+        self.edicion_aprobada = None
+        actual = Objetivo.objects.filter(pk=kwargs.get('pk')).values('periodo').first()
+        if actual is not None:
+            registro = Periodo.objects.filter(periodo=actual['periodo']).first()
+            editable, _motivo = puede_editarse(actual['periodo'], registro, timezone.localdate())
+            if not editable:
+                self.edicion_aprobada = aprobada_para_guardar(
+                    request.user, kwargs.get('pk'), registro
+                )
+        return super().update(request, *args, **kwargs)
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'edicion_aprobada': self.edicion_aprobada}
+
     def _exigir_permiso(self, colaborador):
         if not puede_definir(self.request.user, colaborador):
             raise PermissionDenied(
@@ -285,6 +329,9 @@ class ObjetivoViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_update(self, serializer):
         self._exigir_permiso(serializer.instance.colaborador)
+        if self.edicion_aprobada is not None:
+            self._editar_con_permiso(serializer, self.edicion_aprobada)
+            return
         self._exigir_mes_abierto(serializer.instance.periodo)
         colaborador = serializer.validated_data.get('colaborador', serializer.instance.colaborador)
         self._exigir_permiso(colaborador)
@@ -302,6 +349,41 @@ class ObjetivoViewSet(viewsets.ModelViewSet):
                 self.request.user,
                 serializer.validated_data.get('comentario', ''),
             )
+
+    def _editar_con_permiso(self, serializer, solicitud):
+        """
+        La única edición que da la solicitud aprobada: guarda cómo estaba y cómo quedó.
+
+        No reabre la aceptación: el plazo para responder ya pasó. Si no cambió
+        nada, el permiso sigue sin usar.
+        """
+        antes = campos(serializer.instance)
+        colaborador = serializer.instance.colaborador
+        objetivo = serializer.save(responsable_resultado=responsable_de(colaborador))
+        despues = campos(objetivo)
+        if despues == antes:
+            return
+        ahora = timezone.now()
+        usada = SolicitudEdicion.objects.filter(
+            pk=solicitud.pk, estado=EstadoSolicitudEdicion.APROBADA
+        ).update(
+            estado=EstadoSolicitudEdicion.USADA,
+            fecha_edicion=ahora,
+            antes=antes,
+            despues=despues,
+            updated_at=ahora,
+        )
+        if not usada:
+            # Otra pestaña la usó primero: se deshace lo guardado.
+            raise ValidationError('Esta edición aprobada ya se usó.')
+        quien = solicitud.resuelta_por.full_name if solicitud.resuelta_por_id else 'People'
+        registrar(
+            objetivo,
+            AccionObjetivo.EDITADO,
+            self.request.user,
+            serializer.validated_data.get('comentario', '')
+            or f'Con la edición que aprobó {quien}.',
+        )
 
     def perform_destroy(self, instancia):
         self._exigir_permiso(instancia.colaborador)
@@ -375,6 +457,157 @@ def responder_objetivo(request, pk):
         ObjetivoSerializer(
             objetivos_para_serializar().get(pk=objetivo.pk), context={'request': request}
         ).data
+    )
+
+
+# ── Editar un objetivo congelado, con permiso ───────────────────────────────
+#
+# Las reglas viven en `edicion.py`: el jefe (o People, o un administrador) pide
+# editarlo, lo aprueba quien tiene el permiso y quien lo pidió lo edita una vez.
+
+#: Cuántos días se le sigue mostrando a quien pidió una edición que no se la aceptaron.
+DIAS_AVISO_NO_ACEPTADA = 30
+
+
+def _objetivo_serializado(request, pk):
+    return ObjetivoSerializer(
+        objetivos_para_serializar().get(pk=pk), context={'request': request}
+    ).data
+
+
+@api_view(['POST'])
+@permission_classes(ACCESO)
+@transaction.atomic
+def solicitar_edicion(request, pk):
+    """
+    Pide permiso para editar un objetivo cuyo mes ya se congeló. El motivo es opcional.
+
+    Responde el objetivo, que desde ahí dice «se ha solicitado editar por…».
+    """
+    objetivo = _objetivo_visible(request, pk)
+    registro = Periodo.objects.filter(periodo=objetivo.periodo).first()
+    impedimento = por_que_no_solicita(request.user, objetivo, timezone.localdate(), registro)
+    if impedimento:
+        if not puede_definir(request.user, objetivo.colaborador):
+            raise PermissionDenied(impedimento)
+        raise ValidationError(impedimento)
+    motivo = (request.data.get('motivo') or '').strip()
+    if len(motivo) > 2000:
+        raise ValidationError({'motivo': 'Máximo 2000 caracteres.'})
+    try:
+        # El savepoint deja la transacción usable si choca con la restricción.
+        with transaction.atomic():
+            SolicitudEdicion.objects.create(
+                objetivo=objetivo, solicitado_por=request.user, motivo=motivo
+            )
+    except IntegrityError as exc:
+        # Dos clics a la vez: la restricción deja pasar solo una abierta.
+        raise ValidationError(
+            'Ya hay una solicitud de edición abierta para este objetivo.'
+        ) from exc
+    return Response(_objetivo_serializado(request, objetivo.pk), status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes(ACCESO)
+@transaction.atomic
+def resolver_edicion(request, pk):
+    """
+    Quien tiene el permiso aprueba o rechaza la solicitud: `estado` es
+    «aprobada» o «rechazada», con un comentario opcional para quien la pidió.
+
+    No hace falta ver a la persona en «Objetivos del equipo»: el permiso es
+    para responder estas solicitudes, vengan de donde vengan.
+    """
+    solicitud = (
+        SolicitudEdicion.objects.select_for_update(of=('self',))
+        .select_related('objetivo')
+        .filter(pk=pk)
+        .first()
+    )
+    if solicitud is None:
+        raise NotFound('No existe esa solicitud de edición.')
+    registro = Periodo.objects.filter(periodo=solicitud.objetivo.periodo).first()
+    impedimento = por_que_no_resuelve(request.user, solicitud, registro)
+    if impedimento:
+        # Sin el permiso, o porque es suya: no le toca. Lo demás (ya respondida,
+        # mes cerrado) es del estado de la solicitud.
+        if not puede_aprobar_ediciones(request.user) or (
+            solicitud.solicitado_por_id == request.user.pk
+        ):
+            raise PermissionDenied(impedimento)
+        raise ValidationError(impedimento)
+
+    estado = (request.data.get('estado') or '').strip()
+    if estado not in (EstadoSolicitudEdicion.APROBADA, EstadoSolicitudEdicion.RECHAZADA):
+        raise ValidationError({'estado': 'Usa «aprobada» o «rechazada».'})
+    comentario = (request.data.get('comentario') or '').strip()
+    if len(comentario) > 2000:
+        raise ValidationError({'comentario': 'Máximo 2000 caracteres.'})
+
+    solicitud.estado = estado
+    solicitud.resuelta_por = request.user
+    solicitud.fecha_resolucion = timezone.now()
+    solicitud.comentario_resolucion = comentario
+    solicitud.save(
+        update_fields=[
+            'estado',
+            'resuelta_por',
+            'fecha_resolucion',
+            'comentario_resolucion',
+            'updated_at',
+        ]
+    )
+    return Response(_objetivo_serializado(request, solicitud.objetivo_id))
+
+
+@api_view(['GET'])
+@permission_classes(ACCESO)
+def solicitudes_edicion(request):
+    """
+    Las solicitudes de edición que le tocan a quien pregunta, para la tarjeta de
+    «Objetivos del equipo»:
+
+        por_aprobar → las que esperan respuesta, si tiene el permiso (no las suyas)
+        mias        → las suyas: por aprobar, aprobadas sin usar y, durante 30
+                      días, las que no le aceptaron. Una por objetivo: la última.
+    """
+    user = request.user
+    base = sin_fotos(
+        SolicitudEdicion.objects.select_related(
+            'objetivo__colaborador', 'solicitado_por', 'resuelta_por'
+        )
+    )
+    por_aprobar = (
+        base.filter(estado=EstadoSolicitudEdicion.PENDIENTE)
+        .exclude(solicitado_por=user)
+        .order_by('created_at', 'id')
+        if puede_aprobar_ediciones(user)
+        else []
+    )
+
+    desde = timezone.now() - timedelta(days=DIAS_AVISO_NO_ACEPTADA)
+    ultimas = {}
+    for solicitud in base.filter(solicitado_por=user).filter(
+        Q(estado__in=ABIERTAS) | Q(fecha_resolucion__gte=desde) | Q(fecha_edicion__gte=desde)
+    ):
+        # Vienen de la más reciente a la más vieja: la primera de cada objetivo es la que vale.
+        ultimas.setdefault(solicitud.objetivo_id, solicitud)
+    mias = [
+        solicitud
+        for solicitud in ultimas.values()
+        if solicitud.estado in ABIERTAS
+        or (
+            solicitud.estado == EstadoSolicitudEdicion.RECHAZADA
+            and solicitud.fecha_resolucion is not None
+            and solicitud.fecha_resolucion >= desde
+        )
+    ]
+    return Response(
+        {
+            'por_aprobar': SolicitudEdicionListadoSerializer(por_aprobar, many=True).data,
+            'mias': SolicitudEdicionListadoSerializer(mias, many=True).data,
+        }
     )
 
 

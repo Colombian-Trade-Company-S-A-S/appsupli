@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangleIcon,
@@ -44,6 +44,7 @@ import {
   periodoPorDefecto,
   type Objetivo,
   type PesoIncompleto,
+  type SolicitudEdicionListado,
 } from '../api';
 import {
   performanceKeys,
@@ -61,6 +62,7 @@ import {
   Selector,
 } from '../components/Piezas';
 import { CargaExcel } from '../components/CargaExcel';
+import { TarjetaSolicitudesEdicion } from '../components/EdicionConPermiso';
 import { FormularioObjetivo } from '../components/FormularioObjetivo';
 import { FormularioResultado } from '../components/FormularioResultado';
 import { RevisionResultado } from '../components/RevisionResultado';
@@ -79,6 +81,9 @@ export default function ObjetivosEquipoPage() {
   const [verCompania, setVerCompania] = useState(false);
   const [periodo, setPeriodo] = useState('');
   const [editando, setEditando] = useState<Objetivo | undefined>();
+  // Desde la tarjeta de solicitudes, la edición aprobada se abre cuando llegan
+  // los objetivos de esa persona y ese mes.
+  const [abrirEdicionDe, setAbrirEdicionDe] = useState<number | null>(null);
   const [porBorrar, setPorBorrar] = useState<Objetivo | null>(null);
   const [pendientes, setPendientes] = useState<PesoIncompleto | null>(null);
   const [cargando, setCargando] = useState<Objetivo | null>(null);
@@ -119,6 +124,21 @@ export default function ObjetivosEquipoPage() {
   });
   const { data: resumen } = useResumenPeriodo(periodoElegido, colaborador?.id);
   const enRevision = objetivos.find((objetivo) => objetivo.id === revisandoId);
+  const editandoActual =
+    editando ??
+    objetivos.find((objetivo) => objetivo.id === abrirEdicionDe && objetivo.puedeEditarConPermiso);
+  // Con el mes congelado solo se edita con una edición aprobada, una vez.
+  const conPermiso =
+    !!editandoActual && !editandoActual.editable && editandoActual.puedeEditarConPermiso;
+  const terminarEdicion = () => {
+    setEditando(undefined);
+    setAbrirEdicionDe(null);
+  };
+  // Al empezar a editar, el formulario queda a la vista: está arriba de la tabla.
+  const idEditando = editandoActual?.id;
+  useEffect(() => {
+    if (idEditando) irA('formulario-objetivo');
+  }, [idEditando]);
   const eliminar = useEliminarObjetivo();
   const habilitarEdicion = useHabilitarEdicion();
   const queryClient = useQueryClient();
@@ -139,6 +159,26 @@ export default function ObjetivosEquipoPage() {
       toast.error(error instanceof ApiError ? error.message : 'No se pudo activar el mes.');
     },
   });
+
+  // A quién puede elegir en el selector: sus directos, la compañía si la ve y
+  // los asesores que aprueba. Una solicitud de otra persona se responde igual
+  // desde la tarjeta, solo que sin «Ver».
+  const puedeVerSolicitud = (solicitud: SolicitudEdicionListado) =>
+    [...aCargo, ...compania, ...(opciones?.apruebaResultados ?? [])].some(
+      (persona) => persona.id === solicitud.colaborador,
+    );
+  const verSolicitud = (solicitud: SolicitudEdicionListado) => {
+    const directo = aCargo.some((persona) => persona.id === solicitud.colaborador);
+    const enCompania = compania.some((persona) => persona.id === solicitud.colaborador);
+    if (!directo && enCompania) setVerCompania(true);
+    setColaboradorId(String(solicitud.colaborador));
+    setPeriodo(solicitud.periodo);
+    setEditando(undefined);
+    // Aprobada y suya: el formulario se abre apenas lleguen sus objetivos, y
+    // la página sube a él. Mientras tanto, a la tabla, donde está la fila.
+    setAbrirEdicionDe(solicitud.estado === 'aprobada' ? solicitud.objetivo : null);
+    irA('tabla-objetivos');
+  };
 
   if (cargandoOpciones || !opciones)
     return <EsqueletoPagina forma="lista" label="Abriendo Objetivos y KPIs…" />;
@@ -195,7 +235,7 @@ export default function ObjetivosEquipoPage() {
             value={String(colaborador?.id ?? '')}
             onChange={(valor) => {
               setColaboradorId(valor);
-              setEditando(undefined);
+              terminarEdicion();
             }}
             opciones={equipo.map((persona) => {
               const nombre = persona.cargo
@@ -214,7 +254,7 @@ export default function ObjetivosEquipoPage() {
                 onCheckedChange={(valor) => {
                   setVerCompania(Boolean(valor));
                   setColaboradorId('');
-                  setEditando(undefined);
+                  terminarEdicion();
                 }}
               />
               Ver toda la compañía
@@ -228,7 +268,7 @@ export default function ObjetivosEquipoPage() {
           value={periodoElegido}
           onChange={(valor) => {
             setPeriodo(valor);
-            setEditando(undefined);
+            terminarEdicion();
           }}
           opciones={periodos.map((p) => ({
             value: p.periodo,
@@ -250,6 +290,8 @@ export default function ObjetivosEquipoPage() {
               : 'Al iniciar la medición, los objetivos del mes se congelan.'}
         </p>
       </div>
+
+      <TarjetaSolicitudesEdicion puedeVer={puedeVerSolicitud} onVer={verSolicitud} />
 
       {pendientes && (
         <Alert variant="destructive">
@@ -303,12 +345,16 @@ export default function ObjetivosEquipoPage() {
         )}
       </AvisoCongelado>
 
-      {editable ? (
-        <Card>
+      {editable || conPermiso ? (
+        <Card id="formulario-objetivo" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <PlusIcon className="size-4 text-muted-foreground" />
-              {editando ? 'Editar objetivo' : 'Nuevo objetivo'}
+              {conPermiso
+                ? 'Editar objetivo · edición aprobada'
+                : editandoActual
+                  ? 'Editar objetivo'
+                  : 'Nuevo objetivo'}
             </CardTitle>
             <CardDescription>
               Todos los objetivos se miden igual: con el % de cumplimiento, de 0 a 100, que se
@@ -321,9 +367,9 @@ export default function ObjetivosEquipoPage() {
                 colaborador={colaborador}
                 periodo={periodoElegido}
                 disponible={disponible}
-                objetivo={editando}
-                onListo={() => setEditando(undefined)}
-                onCancelar={editando ? () => setEditando(undefined) : undefined}
+                objetivo={editandoActual}
+                onListo={terminarEdicion}
+                onCancelar={editandoActual ? terminarEdicion : undefined}
               />
             )}
           </CardContent>
@@ -334,7 +380,7 @@ export default function ObjetivosEquipoPage() {
         <CargaExcel colaborador={colaborador} periodo={periodoElegido} deshabilitado={!editable} />
       )}
 
-      <Card className="py-0">
+      <Card id="tabla-objetivos" className="scroll-mt-20 py-0">
         <CardHeader className="pt-6">
           <CardTitle>Objetivos del mes — {colaborador?.nombre}</CardTitle>
           <CardDescription>
@@ -355,7 +401,12 @@ export default function ObjetivosEquipoPage() {
           <TablaObjetivos
             objetivos={objetivos}
             soloLectura={soloRevision}
-            onEditar={setEditando}
+            onEditar={(objetivo) => {
+              setAbrirEdicionDe(null);
+              setEditando(objetivo);
+            }}
+            // Con el mes congelado: pedir editar, aprobar o rechazar y editar una vez.
+            conEdicionConPermiso
             onEliminar={setPorBorrar}
             onCargar={setCargando}
             // El colaborador registra su %; el jefe lo revisa acá (ve lo
@@ -468,6 +519,14 @@ export default function ObjetivosEquipoPage() {
       />
     </div>
   );
+}
+
+/** Lleva la página hasta una sección, sin animar si la persona pidió menos movimiento. */
+function irA(id: string) {
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' });
 }
 
 /** Hoy como `AAAA-MM-DD`, con la fecha local (no UTC), para el campo de fecha. */

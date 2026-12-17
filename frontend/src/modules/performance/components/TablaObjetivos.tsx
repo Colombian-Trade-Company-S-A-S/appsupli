@@ -40,6 +40,7 @@ import {
   HistorialObjetivo,
   MotivoDelRechazo,
 } from './AceptacionObjetivo';
+import { AccionesEdicion, EstadoEdicion, HistorialEdiciones } from './EdicionConPermiso';
 import { HistorialResultado } from './HistorialResultado';
 import { SemaforoBadge } from './Piezas';
 
@@ -118,6 +119,7 @@ export function TablaObjetivos({
   onCargar,
   onRevisar,
   puedeCargar,
+  conEdicionConPermiso = false,
 }: {
   objetivos: Objetivo[];
   soloLectura?: boolean;
@@ -128,6 +130,11 @@ export function TablaObjetivos({
   onRevisar?: (objetivo: Objetivo) => void;
   /** Si en esta fila se ofrece registrar el % (el backend dice quién puede; acá se suma el mes). */
   puedeCargar?: (objetivo: Objetivo) => boolean;
+  /**
+   * Con el mes congelado, los botones para pedir editar, aprobar o rechazar
+   * esa solicitud y, ya aprobada, editar una vez. Solo en «Objetivos del equipo».
+   */
+  conEdicionConPermiso?: boolean;
 }) {
   const [historialDe, setHistorialDe] = useState<Objetivo | null>(null);
   // El historial lo abre cualquiera que vea la fila: el colaborador, su jefe,
@@ -136,12 +143,22 @@ export function TablaObjetivos({
   // revisa lo tiene dentro de la revisión, así que no se le repite.
   const conHistorialDeResultado = (objetivo: Objetivo) => !!objetivo.resultado && !onRevisar;
   const conHistorial = (objetivo: Objetivo) =>
-    objetivo.historial.length > 0 || conHistorialDeResultado(objetivo);
+    objetivo.historial.length > 0 ||
+    objetivo.solicitudesEdicion.length > 0 ||
+    conHistorialDeResultado(objetivo);
+  // Lo que se puede hacer con el mes congelado lo dice el backend, fila por fila.
+  const accionesDeEdicion = (objetivo: Objetivo) =>
+    conEdicionConPermiso &&
+    (objetivo.puedeSolicitarEdicion ||
+      objetivo.puedeResolverEdicion ||
+      objetivo.puedeEditarConPermiso);
   const conAcciones =
     !soloLectura ||
     !!onCargar ||
     !!onRevisar ||
-    objetivos.some((o) => !!o.resultado || o.puedeResponder || conHistorial(o));
+    objetivos.some(
+      (o) => !!o.resultado || o.puedeResponder || conHistorial(o) || accionesDeEdicion(o),
+    );
 
   return (
     <>
@@ -170,6 +187,7 @@ export function TablaObjetivos({
                 )}
                 <AceptacionBadge objetivo={objetivo} />
                 <MotivoDelRechazo objetivo={objetivo} />
+                <EstadoEdicion objetivo={objetivo} />
               </TableCell>
               <TableCell className="text-right font-medium tabular-nums">
                 {Number(objetivo.peso)}%
@@ -187,6 +205,9 @@ export function TablaObjetivos({
                 <TableCell className="text-right whitespace-nowrap">
                   {/* Solo al colaborador, mientras el mes no termina: lo dice el backend. */}
                   {objetivo.puedeResponder && <BotonesRespuesta objetivo={objetivo} />}
+                  {accionesDeEdicion(objetivo) && (
+                    <AccionesEdicion objetivo={objetivo} onEditar={onEditar} />
+                  )}
                   {onCargar &&
                     puedeCargar?.(objetivo) &&
                     (objetivo.resultado?.estadoValidacion === 'rechazado' ? (
@@ -243,15 +264,18 @@ export function TablaObjetivos({
                     ))}
                   {!soloLectura && (
                     <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Editar ${objetivo.objetivo}`}
-                        disabled={!objetivo.editable}
-                        onClick={() => onEditar?.(objetivo)}
-                      >
-                        <PencilIcon />
-                      </Button>
+                      {/* Congelado, el «Editar» de arriba pide permiso o edita con él. */}
+                      {!(accionesDeEdicion(objetivo) && !objetivo.editable) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Editar ${objetivo.objetivo}`}
+                          disabled={!objetivo.editable}
+                          onClick={() => onEditar?.(objetivo)}
+                        >
+                          <PencilIcon />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -275,14 +299,20 @@ export function TablaObjetivos({
           <DialogHeader>
             <DialogTitle>Historial del objetivo</DialogTitle>
             <DialogDescription className="text-pretty">
-              {historialDe?.objetivo} · quién lo asignó, si se aceptó o se rechazó y por qué, y su
-              resultado.
+              {historialDe?.objetivo} · quién lo asignó, si se aceptó o se rechazó y por qué, las
+              ediciones con el mes congelado y su resultado.
             </DialogDescription>
           </DialogHeader>
           {historialDe && historialDe.historial.length > 0 && (
             <section className="flex flex-col gap-3">
-              <h3 className="text-sm font-medium">Aceptación</h3>
+              <h3 className="text-sm font-medium">Asignación y aceptación</h3>
               <HistorialObjetivo objetivo={historialDe} />
+            </section>
+          )}
+          {historialDe && historialDe.solicitudesEdicion.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h3 className="text-sm font-medium">Ediciones con el mes congelado</h3>
+              <HistorialEdiciones objetivo={historialDe} />
             </section>
           )}
           {historialDe && conHistorialDeResultado(historialDe) && (

@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { CircleCheckIcon, CircleXIcon, ClockIcon, PencilIcon, TargetIcon } from 'lucide-react';
+import {
+  CircleCheckIcon,
+  CircleXIcon,
+  ClockIcon,
+  PencilIcon,
+  PencilLineIcon,
+  TargetIcon,
+} from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -235,6 +242,14 @@ const ESTILO_PASO: Record<
     icono: CircleXIcon,
     clase: 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300',
     etiquetaComentario: 'Motivo',
+  },
+  // Con el mes congelado, con el permiso que aprobó People: el antes y el
+  // después van en «Ediciones con el mes congelado».
+  editado: {
+    titulo: 'Editado con permiso',
+    icono: PencilLineIcon,
+    clase: 'border-primary/40 bg-primary/10 text-primary',
+    etiquetaComentario: 'Comentario',
   },
 };
 

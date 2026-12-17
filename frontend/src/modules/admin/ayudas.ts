@@ -122,6 +122,11 @@ export const AYUDA_PERMISOS: Record<string, Ayuda> = {
     texto: 'Abrir el mes de medición, iniciarlo y cerrarlo.',
     ojo: 'Al iniciar el mes, los objetivos quedan congelados: ya no se pueden cambiar.',
   },
+  'performance:objetivos:aprobar_edicion': {
+    texto:
+      'Ver quién pidió editar un objetivo de un mes ya congelado y aprobarlo o rechazarlo. Si lo aprueba, quien lo pidió puede editarlo una sola vez y queda en el historial cómo estaba y cómo quedó.',
+    ojo: 'No viene con el rol de People: se da persona por persona. Nadie aprueba lo que pidió él mismo, y los administradores lo tienen siempre.',
+  },
 
   'valoracion:config:manage': {
     texto: 'Cambiar qué se evalúa: las competencias y las preguntas de las evaluaciones.',

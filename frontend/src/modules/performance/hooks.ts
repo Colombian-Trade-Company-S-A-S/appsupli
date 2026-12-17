@@ -6,6 +6,7 @@ import {
   performanceApi,
   type AlcancePendientes,
   type EstadoAceptacion,
+  type EstadoSolicitudEdicion,
   type EstadoValidacion,
   type ObjetivoPayload,
   type ResultadoPayload,
@@ -23,6 +24,7 @@ export const performanceKeys = {
   acumulado: (corte: Record<string, unknown>) => ['performance', 'acumulado', corte] as const,
   pendientes: (periodo: string, alcance?: string) =>
     ['performance', 'pendientes', periodo, alcance ?? 'por-defecto'] as const,
+  solicitudesEdicion: () => ['performance', 'solicitudes-edicion'] as const,
 };
 
 export const useOpcionesPerformance = () =>
@@ -81,6 +83,8 @@ export function usePerformanceMutation<TDatos, TVariables>(
     mutationFn,
     onSuccess: (datos) => {
       queryClient.invalidateQueries({ queryKey: performanceKeys.todo });
+      // La campana cuenta los pendientes del módulo (ver `app/layouts/miDia.ts`).
+      queryClient.invalidateQueries({ queryKey: ['auth', 'mi-dia'] });
       toast.success(typeof exito === 'function' ? exito(datos) : exito);
     },
     onError: (error) => toast.error(mensajeDeError(error, 'No se pudo guardar.')),
@@ -173,6 +177,39 @@ export const useResponderObjetivo = () =>
       objetivo.estadoAceptacion === 'aceptado'
         ? 'Objetivo aceptado'
         : 'Objetivo rechazado: tu jefe verá el motivo',
+  );
+
+/** Las solicitudes de edición que le tocan a quien consulta: por aprobar y las suyas. */
+export const useSolicitudesEdicion = () =>
+  useQuery({
+    queryKey: performanceKeys.solicitudesEdicion(),
+    queryFn: () => performanceApi.solicitudesEdicion(),
+  });
+
+/** Pide editar un objetivo con el mes congelado: lo aprueba quien tiene el permiso. */
+export const useSolicitarEdicion = () =>
+  usePerformanceMutation(
+    ({ objetivo, motivo }: { objetivo: number; motivo?: string }) =>
+      performanceApi.solicitarEdicion(objetivo, motivo),
+    'Solicitud de edición enviada',
+  );
+
+/** Aprueba o rechaza una solicitud de edición. */
+export const useResolverEdicion = () =>
+  usePerformanceMutation(
+    ({
+      solicitud,
+      estado,
+      comentario,
+    }: {
+      solicitud: number;
+      estado: Extract<EstadoSolicitudEdicion, 'aprobada' | 'rechazada'>;
+      comentario?: string;
+    }) => performanceApi.resolverEdicion(solicitud, estado, comentario),
+    (objetivo) =>
+      objetivo.solicitudesEdicion[0]?.estado === 'aprobada'
+        ? 'Edición aprobada: quien la pidió ya puede editar el objetivo'
+        : 'Solicitud no aceptada: quien la pidió lo verá en el objetivo',
   );
 
 /** La excepción del A9: solo People, y siempre hasta un día. */

@@ -31,5 +31,18 @@ urlpatterns = [
     path('objetivos/<int:pk>/feedback', views.dar_feedback, name='objetivo-feedback'),
     # El colaborador acepta o rechaza (con motivo) el objetivo que le asignaron.
     path('objetivos/<int:pk>/responder', views.responder_objetivo, name='objetivo-responder'),
+    # Editar un objetivo con el mes congelado: se pide, lo aprueba quien tiene
+    # el permiso y quien lo pidió lo edita una vez.
+    path(
+        'objetivos/<int:pk>/solicitar-edicion',
+        views.solicitar_edicion,
+        name='objetivo-solicitar-edicion',
+    ),
+    path('solicitudes-edicion', views.solicitudes_edicion, name='solicitudes-edicion'),
+    path(
+        'solicitudes-edicion/<int:pk>/resolver',
+        views.resolver_edicion,
+        name='solicitud-edicion-resolver',
+    ),
     *router.urls,
 ]
