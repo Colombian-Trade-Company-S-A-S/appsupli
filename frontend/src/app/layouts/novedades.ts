@@ -28,6 +28,24 @@ const VER_USUARIOS = ['admin:users:view', 'admin:users:manage'];
 
 export const NOVEDADES: Novedad[] = [
   {
+    fecha: '2026-12-22',
+    titulo: 'Roadmap',
+    detalle:
+      'Una pestaña nueva en Objetivos y KPIs: los grandes objetivos de corto, mediano y largo plazo y sus hitos con dueño y fecha, en lista o en la línea de tiempo, con el semáforo de hitos. Si eres dueño de un hito, cuéntale al equipo cómo va.',
+    permisos: [
+      'performance:roadmap:ver',
+      'performance:roadmap:gestionar',
+      'performance:roadmap:administrar',
+    ],
+  },
+  {
+    fecha: '2026-12-22',
+    titulo: 'Plan del objetivo',
+    detalle:
+      'Cada objetivo del mes lleva su plan: hasta 5 focos, los riesgos, los apoyos que necesitas de otras áreas y el cierre con qué funcionó y qué ajustamos. Tu líder lo revisa en «Planes del equipo».',
+    permisos: ['performance:plan:usar'],
+  },
+  {
     fecha: '2026-12-10',
     titulo: 'appsupli se renueva',
     detalle:

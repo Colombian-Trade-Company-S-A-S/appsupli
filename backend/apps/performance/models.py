@@ -11,13 +11,18 @@ para la auditoría de fechas.
                  acepta o rechaza con un motivo (HistorialObjetivo)
     Resultado  → el % de cumplimiento registrado y su validación (Fase 2)
     Evidencia  → el soporte de ese resultado (Fase 2)
+    PlanObjetivo → cómo se va a cumplir el objetivo: sus focos, los riesgos,
+                 las peticiones de apoyo y el cierre del mes (ver `plan.py`)
+    GranObjetivo → el roadmap: grandes objetivos de corto, mediano y largo
+                 plazo, con sus hitos en la línea de tiempo (ver `roadmap.py`)
 
 La jerarquía no se reconstruye: quién es jefe de quién sale de `User.manager`,
 igual que en el módulo de valoración.
 """
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.core.models import TimeStampedModel
 
@@ -539,3 +544,576 @@ class HistorialResultado(TimeStampedModel):
                 for nombre, link in resultado.evidencias.values_list('nombre', 'link_soporte')
             ],
         )
+
+
+# ── Plan del objetivo ──────────────────────────────────────────────────────
+#
+# Cómo se va a cumplir cada objetivo del mes: hasta cinco focos, los riesgos,
+# las peticiones de apoyo a otras áreas y un cierre corto con lo que funcionó
+# y lo que se ajusta. Es del framework «Plan del objetivo» de People
+# (noviembre de 2026). Las reglas viven en `plan.py`.
+
+#: Cuántos focos puede tener un plan. Un foco es el cómo, no una tarea: las
+#: tareas siguen en Planner.
+MAXIMO_FOCOS = 5
+
+
+class EstadoFoco(models.TextChoices):
+    NO_INICIADO = 'no_iniciado', 'No iniciado'
+    EN_CURSO = 'en_curso', 'En curso'
+    COMPLETADO = 'completado', 'Completado'
+    NO_REALIZADO = 'no_realizado', 'No realizado'
+
+
+class PlanObjetivo(TimeStampedModel):
+    """
+    El plan de un objetivo del mes: uno por objetivo, no por persona.
+
+    Nace con el primer foco o con los riesgos. Su estado sale de los focos
+    (`plan.estado_del_plan`): sin focos, «sin plan»; con todos completados,
+    «ejecutado»; cerrado, cuando el dueño hizo el cierre del mes.
+    """
+
+    objetivo = models.OneToOneField(
+        Objetivo, on_delete=models.CASCADE, related_name='plan', verbose_name='objetivo'
+    )
+    riesgos = models.TextField('riesgos que vemos', blank=True)
+    cerrado = models.BooleanField('cerrado', default=False)
+    funciono = models.TextField('qué funcionó', blank=True)
+    ajustes = models.TextField('qué ajustamos', blank=True)
+    cerrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='planes_cerrados',
+        verbose_name='cerrado por',
+    )
+    fecha_cierre = models.DateTimeField('fecha del cierre', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'plan del objetivo'
+        verbose_name_plural = 'planes de los objetivos'
+
+    def __str__(self) -> str:
+        return f'Plan del objetivo {self.objetivo_id}'
+
+
+class FocoPlan(TimeStampedModel):
+    """
+    Uno de los cómo del plan: qué se va a lograr, quién responde y para cuándo.
+
+    `fecha_original` es la primera fecha que tuvo: se conserva aunque se
+    reprograme. Los focos copiados del mes anterior llegan sin fecha.
+    """
+
+    plan = models.ForeignKey(
+        PlanObjetivo, on_delete=models.CASCADE, related_name='focos', verbose_name='plan'
+    )
+    descripcion = models.TextField('descripción')
+    responsable = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='focos_a_cargo',
+        verbose_name='responsable',
+    )
+    fecha = models.DateField('fecha compromiso', null=True, blank=True)
+    fecha_original = models.DateField('fecha original', null=True, blank=True)
+    estado = models.CharField(
+        'estado', max_length=20, choices=EstadoFoco.choices, default=EstadoFoco.NO_INICIADO
+    )
+    motivo_no_realizado = models.TextField('por qué no se realizó', blank=True)
+    orden = models.PositiveSmallIntegerField('orden', default=0)
+
+    class Meta:
+        verbose_name = 'foco del plan'
+        verbose_name_plural = 'focos de los planes'
+        ordering = ('orden', 'id')
+
+    def __str__(self) -> str:
+        return self.descripcion[:60]
+
+
+class ReprogramacionFoco(TimeStampedModel):
+    """
+    Cada cambio de fecha de un foco, con su motivo.
+
+    Si la fecha nueva cae en el mes siguiente, el foco pasa al plan de un
+    objetivo de ese mes: `plan_anterior` dice de cuál venía.
+    """
+
+    foco = models.ForeignKey(
+        FocoPlan, on_delete=models.CASCADE, related_name='reprogramaciones', verbose_name='foco'
+    )
+    fecha_anterior = models.DateField('fecha anterior', null=True, blank=True)
+    fecha_nueva = models.DateField('fecha nueva')
+    motivo = models.TextField('motivo')
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reprogramaciones_de_focos',
+        verbose_name='autor',
+    )
+    plan_anterior = models.ForeignKey(
+        PlanObjetivo,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='focos_trasladados',
+        verbose_name='plan del que salió',
+    )
+
+    class Meta:
+        verbose_name = 'reprogramación de un foco'
+        verbose_name_plural = 'reprogramaciones de focos'
+        ordering = ('created_at', 'id')
+
+    def __str__(self) -> str:
+        return f'{self.fecha_anterior} → {self.fecha_nueva} · foco {self.foco_id}'
+
+
+class ComentarioPlan(TimeStampedModel):
+    """Lo que comenta el líder (o el dueño, o People) sobre el plan o sobre un foco."""
+
+    plan = models.ForeignKey(
+        PlanObjetivo, on_delete=models.CASCADE, related_name='comentarios', verbose_name='plan'
+    )
+    foco = models.ForeignKey(
+        FocoPlan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comentarios',
+        verbose_name='foco',
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comentarios_de_planes',
+        verbose_name='autor',
+    )
+    texto = models.TextField('comentario')
+
+    class Meta:
+        verbose_name = 'comentario del plan'
+        verbose_name_plural = 'comentarios de los planes'
+        ordering = ('created_at', 'id')
+
+    def __str__(self) -> str:
+        return self.texto[:60]
+
+
+class EstadoApoyo(models.TextChoices):
+    RECIBIDO = 'recibido', 'Recibido'
+    EN_REVISION = 'en_revision', 'En revisión'
+    DERIVADO = 'derivado', 'Derivado al área'
+    RESUELTO = 'resuelto', 'Resuelto'
+
+
+class PeticionApoyo(TimeStampedModel):
+    """
+    Lo que el dueño del plan necesita de otra área para cumplir el objetivo.
+
+    La recibe el líder de quien la pide (`destinatario`). Si en dos días
+    hábiles no la atiende, escala a su jefe (`escalado_a`): ver
+    `plan.escalar_apoyos`.
+    """
+
+    plan = models.ForeignKey(
+        PlanObjetivo, on_delete=models.CASCADE, related_name='apoyos', verbose_name='plan'
+    )
+    foco = models.ForeignKey(
+        FocoPlan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos',
+        verbose_name='foco relacionado',
+    )
+    solicitado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos_pedidos',
+        verbose_name='solicitado por',
+    )
+    area = models.ForeignKey(
+        'accounts.Area',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos_pedidos',
+        verbose_name='área a la que se le pide apoyo',
+    )
+    necesito = models.TextField('qué se necesita')
+    fecha_limite = models.DateField('para cuándo')
+    estado = models.CharField(
+        'estado', max_length=20, choices=EstadoApoyo.choices, default=EstadoApoyo.RECIBIDO
+    )
+    destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos_recibidos',
+        verbose_name='lo recibe',
+        help_text='El líder de quien lo pide, cuando lo pidió.',
+    )
+    escalado_a = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos_escalados',
+        verbose_name='escalado a',
+    )
+    fecha_escalamiento = models.DateTimeField('fecha del escalamiento', null=True, blank=True)
+    atendido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apoyos_atendidos',
+        verbose_name='atendido por',
+    )
+    respuesta = models.TextField('respuesta', blank=True)
+    fecha_respuesta = models.DateTimeField('fecha de la última respuesta', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'petición de apoyo'
+        verbose_name_plural = 'peticiones de apoyo'
+        ordering = ('-created_at', '-id')
+
+    def __str__(self) -> str:
+        return self.necesito[:60]
+
+
+class AccionPlan(models.TextChoices):
+    FOCO_AGREGADO = 'foco_agregado', 'Agregó un foco'
+    FOCO_EDITADO = 'foco_editado', 'Editó un foco'
+    FOCO_ESTADO = 'foco_estado', 'Cambió el estado de un foco'
+    FOCO_REPROGRAMADO = 'foco_reprogramado', 'Reprogramó un foco'
+    FOCO_TRASLADADO = 'foco_trasladado', 'Pasó un foco al mes siguiente'
+    FOCO_RECIBIDO = 'foco_recibido', 'Recibió un foco del mes anterior'
+    FOCO_QUITADO = 'foco_quitado', 'Quitó un foco'
+    COPIADO = 'copiado', 'Copió los focos del mes anterior'
+    RIESGOS = 'riesgos', 'Actualizó los riesgos'
+    APOYO_PEDIDO = 'apoyo_pedido', 'Pidió apoyo'
+    APOYO_ATENDIDO = 'apoyo_atendido', 'Atendió una petición de apoyo'
+    APOYO_ESCALADO = 'apoyo_escalado', 'Escaló una petición de apoyo'
+    CERRADO = 'cerrado', 'Cerró el plan'
+    REABIERTO = 'reabierto', 'Reabrió el plan'
+
+
+class HistorialPlan(TimeStampedModel):
+    """
+    Cada cambio del plan: el plan se ajusta durante el mes y queda la huella.
+
+    Sin autor es el sistema (el escalamiento de una petición de apoyo).
+    """
+
+    plan = models.ForeignKey(
+        PlanObjetivo, on_delete=models.CASCADE, related_name='historial', verbose_name='plan'
+    )
+    accion = models.CharField('acción', max_length=30, choices=AccionPlan.choices)
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='historial_planes',
+        verbose_name='autor',
+    )
+    detalle = models.TextField('detalle', blank=True)
+
+    class Meta:
+        verbose_name = 'cambio del plan'
+        verbose_name_plural = 'historial de los planes'
+        ordering = ('-created_at', '-id')
+
+    def __str__(self) -> str:
+        return f'{self.get_accion_display()} · plan {self.plan_id}'
+
+
+# ── Roadmap ────────────────────────────────────────────────────────────────
+#
+# Los hitos, entregas y lanzamientos estratégicos de cada dirección y área, en
+# una línea de tiempo y colgados de un gran objetivo de corto, mediano o largo
+# plazo. Las reglas viven en `roadmap.py`.
+
+
+class Horizonte(models.TextChoices):
+    CORTO = 'corto', 'Corto plazo'
+    MEDIANO = 'mediano', 'Mediano plazo'
+    LARGO = 'largo', 'Largo plazo'
+
+
+class EstadoGranObjetivo(models.TextChoices):
+    BORRADOR = 'borrador', 'Borrador'
+    PUBLICADO = 'publicado', 'Publicado'
+
+
+class GranObjetivo(TimeStampedModel):
+    """
+    Un gran objetivo de la compañía, con su horizonte y a cuál aporta.
+
+    Los de corto plazo aportan a uno de mediano o largo; los de mediano pueden
+    aportar a uno de largo. Nace en borrador: solo lo ve quien lo edita. Al
+    publicarlo lo ve todo el que tiene el roadmap, sus hitos ya no se borran
+    (se cancelan) y cada cambio de fecha pide motivo.
+    """
+
+    nombre = models.CharField('nombre', max_length=200)
+    descripcion = models.TextField('descripción', blank=True)
+    resultado_esperado = models.TextField('resultado esperado', blank=True)
+    horizonte = models.CharField('horizonte', max_length=10, choices=Horizonte.choices)
+    aporta_a = models.ForeignKey(
+        'self',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='aportes',
+        verbose_name='aporta a',
+    )
+    direccion = models.CharField('dirección', max_length=120, blank=True)
+    area = models.ForeignKey(
+        'accounts.Area',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='grandes_objetivos',
+        verbose_name='área',
+    )
+    lider = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='grandes_objetivos',
+        verbose_name='líder',
+    )
+    estado = models.CharField(
+        'estado',
+        max_length=10,
+        choices=EstadoGranObjetivo.choices,
+        default=EstadoGranObjetivo.BORRADOR,
+    )
+    publicado_en = models.DateTimeField('publicado el', null=True, blank=True)
+    publicado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='publicado por',
+    )
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='creado por',
+    )
+
+    class Meta:
+        verbose_name = 'gran objetivo'
+        verbose_name_plural = 'grandes objetivos'
+        ordering = ('nombre', 'id')
+
+    def __str__(self) -> str:
+        return self.nombre
+
+    @property
+    def publicado(self) -> bool:
+        return self.estado == EstadoGranObjetivo.PUBLICADO
+
+
+class TipoHito(models.TextChoices):
+    HITO = 'hito', 'Hito'
+    LANZAMIENTO = 'lanzamiento', 'Lanzamiento'
+    ENTREGA = 'entrega', 'Fecha de entrega'
+
+
+class EstadoHito(models.TextChoices):
+    """«Reprogramado» no es un estado: sale de sus reprogramaciones (ver `roadmap.py`)."""
+
+    NO_INICIADO = 'no_iniciado', 'No iniciado'
+    EN_CURSO = 'en_curso', 'En curso'
+    COMPLETADO = 'completado', 'Completado'
+    CANCELADO = 'cancelado', 'Cancelado'
+
+
+class Hito(TimeStampedModel):
+    """
+    Un resultado verificable con dueño y fecha compromiso: no una tarea.
+
+    `fecha_original` es la que tenía al publicarse: se conserva aunque se
+    reprograme. `actualizado_en` es la última vez que su dueño (o el líder)
+    contó cómo va: a los 14 días sin noticias queda «sin actualizar».
+    """
+
+    objetivo = models.ForeignKey(
+        GranObjetivo, on_delete=models.CASCADE, related_name='hitos', verbose_name='gran objetivo'
+    )
+    tipo = models.CharField('tipo', max_length=12, choices=TipoHito.choices, default=TipoHito.HITO)
+    nombre = models.CharField('nombre', max_length=200)
+    descripcion = models.TextField('descripción', blank=True)
+    dueno = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='hitos_roadmap',
+        verbose_name='dueño',
+    )
+    fecha = models.DateField('fecha compromiso')
+    fecha_original = models.DateField('fecha original')
+    estado = models.CharField(
+        'estado', max_length=12, choices=EstadoHito.choices, default=EstadoHito.NO_INICIADO
+    )
+    avance = models.PositiveSmallIntegerField(
+        '% de avance', default=0, validators=[MaxValueValidator(100)]
+    )
+    evidencia = models.URLField('evidencia', max_length=500, blank=True)
+    motivo_cancelacion = models.TextField('motivo de la cancelación', blank=True)
+    depende_de = models.ManyToManyField(
+        'self',
+        symmetrical=False,
+        blank=True,
+        related_name='dependientes',
+        verbose_name='depende de',
+    )
+    actualizado_en = models.DateTimeField('actualizado por última vez', default=timezone.now)
+    completado_en = models.DateTimeField('completado el', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'hito'
+        verbose_name_plural = 'hitos'
+        ordering = ('fecha', 'id')
+
+    def __str__(self) -> str:
+        return f'{self.codigo} · {self.nombre}'
+
+    @property
+    def codigo(self) -> str:
+        """Cómo se nombra en el mapa y en las dependencias: H12."""
+        return f'H{self.pk}'
+
+
+class ReprogramacionHito(TimeStampedModel):
+    """
+    Cada cambio de fecha de un hito publicado, con su motivo.
+
+    `origen` es el hito que se movió primero cuando este se corrió en cascada
+    por depender de él.
+    """
+
+    hito = models.ForeignKey(
+        Hito, on_delete=models.CASCADE, related_name='reprogramaciones', verbose_name='hito'
+    )
+    fecha_anterior = models.DateField('fecha anterior')
+    fecha_nueva = models.DateField('fecha nueva')
+    motivo = models.TextField('motivo')
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='autor',
+    )
+    origen = models.ForeignKey(
+        Hito,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='movido en cascada por',
+    )
+
+    class Meta:
+        verbose_name = 'reprogramación de un hito'
+        verbose_name_plural = 'reprogramaciones de los hitos'
+        ordering = ('-created_at', '-id')
+
+    def __str__(self) -> str:
+        return f'{self.hito_id}: {self.fecha_anterior} → {self.fecha_nueva}'
+
+
+class ComentarioHito(TimeStampedModel):
+    hito = models.ForeignKey(
+        Hito, on_delete=models.CASCADE, related_name='comentarios', verbose_name='hito'
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comentarios_hitos',
+        verbose_name='autor',
+    )
+    texto = models.TextField('comentario')
+
+    class Meta:
+        verbose_name = 'comentario de un hito'
+        verbose_name_plural = 'comentarios de los hitos'
+        ordering = ('created_at', 'id')
+
+    def __str__(self) -> str:
+        return f'Comentario del hito {self.hito_id}'
+
+
+class AccionRoadmap(models.TextChoices):
+    OBJETIVO_CREADO = 'objetivo_creado', 'Creó el gran objetivo'
+    OBJETIVO_EDITADO = 'objetivo_editado', 'Editó el gran objetivo'
+    PUBLICADO = 'publicado', 'Publicó el gran objetivo'
+    HITO_CREADO = 'hito_creado', 'Agregó un hito'
+    HITO_EDITADO = 'hito_editado', 'Editó un hito'
+    HITO_AVANCE = 'hito_avance', 'Actualizó el avance'
+    HITO_COMPLETADO = 'hito_completado', 'Completó un hito'
+    HITO_REPROGRAMADO = 'hito_reprogramado', 'Reprogramó un hito'
+    HITO_EN_CASCADA = 'hito_en_cascada', 'Se movió en cascada'
+    HITO_CANCELADO = 'hito_cancelado', 'Canceló un hito'
+    HITO_QUITADO = 'hito_quitado', 'Quitó un hito'
+    COMENTARIO = 'comentario', 'Comentó'
+
+
+class HistorialRoadmap(TimeStampedModel):
+    """La huella de cada cambio de un gran objetivo y de sus hitos."""
+
+    objetivo = models.ForeignKey(
+        GranObjetivo,
+        on_delete=models.CASCADE,
+        related_name='historial',
+        verbose_name='gran objetivo',
+    )
+    hito = models.ForeignKey(
+        Hito,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='historial',
+        verbose_name='hito',
+    )
+    accion = models.CharField('acción', max_length=20, choices=AccionRoadmap.choices)
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='historial_roadmap',
+        verbose_name='autor',
+    )
+    detalle = models.TextField('detalle', blank=True)
+
+    class Meta:
+        verbose_name = 'cambio del roadmap'
+        verbose_name_plural = 'historial del roadmap'
+        ordering = ('-created_at', '-id')
+
+    def __str__(self) -> str:
+        return f'{self.get_accion_display()} · {self.objetivo_id}'

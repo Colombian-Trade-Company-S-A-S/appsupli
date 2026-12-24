@@ -24,6 +24,10 @@ from ...api_permissions import (
     AUTOGESTION,
     MANAGE_ALL,
     PERIODOS,
+    PLAN,
+    ROADMAP_ADMINISTRAR,
+    ROADMAP_GESTIONAR,
+    ROADMAP_VER,
     VIEW_ALL,
 )
 
@@ -36,6 +40,12 @@ PERMISOS = [
     (AUTOGESTION, 'Definir los objetivos propios, con el resultado aprobado al cargarlo'),
     # No va en ningún rol: no todo People lo tiene, se da persona por persona.
     (APROBAR_EDICION, 'Aprobar ediciones de objetivos'),
+    # El piloto del plan del objetivo se activa persona por persona.
+    (PLAN, 'Usar el plan del objetivo'),
+    # El roadmap también, mientras dura el piloto.
+    (ROADMAP_VER, 'Ver el roadmap'),
+    (ROADMAP_GESTIONAR, 'Gestionar el roadmap de su equipo'),
+    (ROADMAP_ADMINISTRAR, 'Administrar todo el roadmap'),
 ]
 
 # El líder no necesita rol: sus permisos salen de tener personas a cargo

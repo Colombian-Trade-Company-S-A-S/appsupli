@@ -1,4 +1,5 @@
 import { api, httpClient } from '@/shared/api/http-client';
+import type { ResumenPlan } from './plan';
 
 const RUTA = '/performance';
 
@@ -85,6 +86,11 @@ export interface Objetivo {
   resultado: Resultado | null;
   cumplimiento: number | null;
   semaforo: Semaforo | null;
+  /**
+   * El resumen del plan del objetivo (ver `plan.ts`). `null` si el dueño no
+   * tiene el plan habilitado: el piloto se activa persona por persona.
+   */
+  plan: (ResumenPlan & { /** Si quien consulta es quien lo registra. */ esEditor: boolean }) | null;
   createdAt: string;
 }
 
@@ -321,6 +327,19 @@ export interface Capacidades {
   /** Aprueba o rechaza las ediciones de objetivos con el mes congelado (o es administrador). */
   puedeAprobarEdiciones: boolean;
   esLider: boolean;
+  /** Sus objetivos llevan plan: está en el piloto del plan del objetivo. */
+  usaPlan: boolean;
+  /**
+   * Si se le ofrece el tablero de planes del equipo: CEO y People siempre; el
+   * líder, si alguien de su equipo hacia abajo tiene el plan. Solo en `opciones`.
+   */
+  vePlanes?: boolean;
+  /** Si se le ofrece el roadmap: con permiso, o por ser dueño de un hito publicado. */
+  veRoadmap: boolean;
+  /** El líder: crea grandes objetivos y edita los suyos y los de su equipo hacia abajo. */
+  gestionaRoadmap: boolean;
+  /** People y el CEO: todo el roadmap, también los borradores. */
+  administraRoadmap: boolean;
 }
 
 /** Cuánto lleva asignado una persona en el mes: el banner del 100%. */

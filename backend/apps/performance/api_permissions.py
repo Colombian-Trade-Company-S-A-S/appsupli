@@ -18,6 +18,22 @@ un administrador) lo solicita y lo aprueba quien tenga «Aprobar ediciones de
 objetivos». No viene con el rol de People: se da persona por persona. Los
 administradores lo tienen siempre (ver `edicion.py`).
 
+El plan del objetivo se habilita persona por persona, para el piloto: lo
+tiene quien tenga «Usar el plan del objetivo» (suelto o en un rol). Mira al
+dueño del objetivo, no a quien lo consulta: el líder ve el plan de los suyos
+que lo tienen habilitado.
+
+El roadmap también va por persona mientras dura el piloto:
+
+    Ver el roadmap        → consulta los grandes objetivos y los hitos publicados
+    Gestionar el roadmap  → el líder: crea grandes objetivos, los publica y
+                            edita, reprograma o cancela sus hitos. Los de él y
+                            los de quien está debajo en el organigrama
+    Administrar el roadmap→ People y el CEO: todo, también los borradores
+
+Ser dueño de un hito publicado basta para entrar: lo ve y le actualiza el
+estado, el avance y la evidencia (ver `roadmap.py`).
+
 Consultar los objetivos propios no necesita permiso: basta con tener el
 sub-módulo asignado.
 
@@ -36,6 +52,10 @@ VIEW_ALL = 'performance:objetivos:view_all'
 PERIODOS = 'performance:periodos:manage'
 AUTOGESTION = 'performance:objetivos:autogestion'
 APROBAR_EDICION = 'performance:objetivos:aprobar_edicion'
+PLAN = 'performance:plan:usar'
+ROADMAP_VER = 'performance:roadmap:ver'
+ROADMAP_GESTIONAR = 'performance:roadmap:gestionar'
+ROADMAP_ADMINISTRAR = 'performance:roadmap:administrar'
 
 #: Cómo empieza el cargo (de Odoo) de los asesores y promotores de punto de
 #: venta: «Asesor Comercial - CAV …», «Asesora Comercial …», «Promotor …».
@@ -77,6 +97,58 @@ def puede_gestionar_periodos(user) -> bool:
 def puede_aprobar_ediciones(user) -> bool:
     """Aprueba o rechaza que alguien edite un objetivo de un mes ya congelado."""
     return has_perm(user, APROBAR_EDICION)
+
+
+def plan_habilitado(user) -> bool:
+    """Si los objetivos de esta persona llevan plan: el piloto se activa por colaborador."""
+    return has_perm(user, PLAN)
+
+
+def con_plan_habilitado(ids) -> set[int]:
+    """Lo mismo que `plan_habilitado`, para muchas personas en una consulta."""
+    from apps.accounts.models import User  # noqa: PLC0415
+
+    ids = {pk for pk in ids if pk}
+    if not ids:
+        return set()
+    return set(
+        User.objects.filter(pk__in=ids)
+        .filter(
+            Q(is_superuser=True)
+            | Q(kind=User.Kind.ADMIN)
+            | Q(roles__permissions__code=PLAN)
+            | Q(extra_permissions__code=PLAN)
+        )
+        .values_list('pk', flat=True)
+        .distinct()
+    )
+
+
+def administra_roadmap(user) -> bool:
+    """People y el CEO: ven y editan todo el roadmap, también lo que sigue en borrador."""
+    return has_perm(user, ROADMAP_ADMINISTRAR)
+
+
+def gestiona_roadmap(user) -> bool:
+    """El líder: crea grandes objetivos y edita los suyos y los de su equipo hacia abajo."""
+    return has_perm(user, ROADMAP_GESTIONAR) or administra_roadmap(user)
+
+
+def ve_roadmap(user) -> bool:
+    """Si se le ofrece el roadmap: con permiso, o por ser dueño de un hito publicado."""
+    if user is None or not user.is_authenticated:
+        return False
+    if has_perm(user, ROADMAP_VER) or gestiona_roadmap(user):
+        return True
+    cache = getattr(user, '_performance_dueno_hito', None)
+    if cache is None:
+        from .models import EstadoGranObjetivo, Hito  # noqa: PLC0415
+
+        cache = Hito.objects.filter(
+            dueno=user, objetivo__estado=EstadoGranObjetivo.PUBLICADO
+        ).exists()
+        user._performance_dueno_hito = cache
+    return cache
 
 
 def puede_autogestionar(user) -> bool:
@@ -241,6 +313,10 @@ def capacidades(user) -> dict:
         'puede_gestionar_periodos': puede_gestionar_periodos(user),
         'puede_autogestionar': puede_autogestionar(user),
         'puede_aprobar_ediciones': puede_aprobar_ediciones(user),
+        'usa_plan': plan_habilitado(user),
+        've_roadmap': ve_roadmap(user),
+        'gestiona_roadmap': gestiona_roadmap(user),
+        'administra_roadmap': administra_roadmap(user),
         'es_lider': es_lider(user),
     }
 

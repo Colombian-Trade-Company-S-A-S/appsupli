@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeftIcon,
   CalculatorIcon,
+  FilterXIcon,
   NetworkIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -55,6 +56,7 @@ import {
   usePendientes,
   useValoracionMutation,
 } from '../hooks';
+import { CampoSelect, type OpcionSelect } from '../components/Filtros';
 import { Encabezado, EstadoTabla, formatoFecha } from '../components/Piezas';
 import { BarraAvance } from '../components/Semaforo';
 
@@ -63,6 +65,37 @@ const VARIANTE: Record<EstadoAsignacion, 'outline' | 'warning' | 'success'> = {
   en_progreso: 'warning',
   completada: 'success',
 };
+
+/** Valor del filtro para quien no tiene área o dirección en Odoo. */
+const SIN = '__sin__';
+
+type FiltrosAsignacion = { rol: string; area: string; direccion: string };
+const SIN_FILTROS: FiltrosAsignacion = { rol: '', area: '', direccion: '' };
+
+/** Si la asignación pasa los filtros: rol del evaluador, área y dirección del evaluado. */
+function coincide(fila: Asignacion, filtros: FiltrosAsignacion) {
+  const igual = (filtro: string, valor: string) =>
+    !filtro || (filtro === SIN ? !valor : valor === filtro);
+  return (
+    (!filtros.rol || fila.evaluatorRole === filtros.rol) &&
+    igual(filtros.area, fila.evaluateeArea) &&
+    igual(filtros.direccion, fila.evaluateeDireccion)
+  );
+}
+
+/** Las opciones de un filtro: lo que hay en el ciclo, en orden, y «Sin …» al final. */
+function opcionesDe(valores: string[], etiquetaSin: string): OpcionSelect[] {
+  const unicos = [...new Set(valores.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const opciones = unicos.map((valor) => ({ value: valor, label: valor }));
+  return valores.some((valor) => !valor)
+    ? [...opciones, { value: SIN, label: etiquetaSin }]
+    : opciones;
+}
+
+/** Cargo y área del evaluado, bajo su nombre. */
+function detalleEvaluado(fila: Asignacion) {
+  return [fila.evaluateePosition || 'Sin cargo', fila.evaluateeArea].filter(Boolean).join(' · ');
+}
 
 /** Quién evalúa a quién dentro de un ciclo, y cómo va el seguimiento. */
 export default function CicloDetallePage() {
@@ -75,6 +108,13 @@ export default function CicloDetallePage() {
   const [dialogoAsignacion, setDialogoAsignacion] = useState(false);
   const [dialogoJerarquia, setDialogoJerarquia] = useState(false);
   const [porBorrar, setPorBorrar] = useState<Asignacion | null>(null);
+  const [filtros, setFiltros] = useState<FiltrosAsignacion>(SIN_FILTROS);
+
+  const hayFiltros = Object.values(filtros).some(Boolean);
+  const filtradas = asignaciones.filter((fila) => coincide(fila, filtros));
+  const pendientesFiltrados = (pendientes?.items ?? []).filter((fila) => coincide(fila, filtros));
+  const conteo = (visibles: number, total: number) =>
+    hayFiltros ? `${visibles} de ${total}` : String(total);
 
   const eliminar = useValoracionMutation(
     (idAsignacion: number) => valoracionApi.asignaciones.remove(idAsignacion),
@@ -93,7 +133,8 @@ export default function CicloDetallePage() {
     (data) => data.message,
   );
 
-  if (cargandoCiclo || !ciclo) return <EsqueletoPagina forma="detalle" label="Cargando el ciclo…" />;
+  if (cargandoCiclo || !ciclo)
+    return <EsqueletoPagina forma="detalle" label="Cargando el ciclo…" />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -137,20 +178,41 @@ export default function CicloDetallePage() {
         </CardContent>
       </Card>
 
+      {asignaciones.length > 0 && (
+        <FiltrosAsignaciones
+          asignaciones={asignaciones}
+          filtradas={filtradas}
+          filtros={filtros}
+          onChange={setFiltros}
+        />
+      )}
+
       <Tabs defaultValue="asignaciones">
         <TabsList>
-          <TabsTrigger value="asignaciones">Asignaciones ({asignaciones.length})</TabsTrigger>
-          <TabsTrigger value="pendientes">Pendientes ({pendientes?.total ?? 0})</TabsTrigger>
+          <TabsTrigger value="asignaciones">
+            Asignaciones ({conteo(filtradas.length, asignaciones.length)})
+          </TabsTrigger>
+          <TabsTrigger value="pendientes">
+            Pendientes ({conteo(pendientesFiltrados.length, pendientes?.total ?? 0)})
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="asignaciones">
           <Card className="py-0">
             <EstadoTabla
               cargando={isLoading}
-              vacio={asignaciones.length === 0}
+              vacio={filtradas.length === 0}
               icono={<UsersIcon />}
-              titulo="Sin asignaciones"
-              descripcion="Crea los pares evaluador → evaluado, o genéralos desde el organigrama."
+              titulo={
+                asignaciones.length === 0
+                  ? 'Sin asignaciones'
+                  : 'Ninguna asignación coincide con los filtros'
+              }
+              descripcion={
+                asignaciones.length === 0
+                  ? 'Crea los pares evaluador → evaluado, o genéralos desde el organigrama.'
+                  : 'Cambia los filtros o límpialos para ver todas las asignaciones del ciclo.'
+              }
             >
               <Table>
                 <TableHeader>
@@ -165,14 +227,14 @@ export default function CicloDetallePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {asignaciones.map((asignacion) => (
+                  {filtradas.map((asignacion) => (
                     <TableRow key={asignacion.id}>
                       <TableCell className="font-medium">{asignacion.evaluatorName}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span>{asignacion.evaluateeName}</span>
                           <span className="text-xs text-muted-foreground">
-                            {asignacion.evaluateePosition || 'Sin cargo'}
+                            {detalleEvaluado(asignacion)}
                           </span>
                         </div>
                       </TableCell>
@@ -228,10 +290,14 @@ export default function CicloDetallePage() {
           <Card className="py-0">
             <EstadoTabla
               cargando={!pendientes}
-              vacio={(pendientes?.items.length ?? 0) === 0}
+              vacio={pendientesFiltrados.length === 0}
               icono={<UsersIcon />}
               titulo="Nadie tiene evaluaciones pendientes"
-              descripcion="Todas las asignaciones activas de este ciclo ya fueron enviadas."
+              descripcion={
+                hayFiltros && (pendientes?.total ?? 0) > 0
+                  ? 'Con estos filtros ya se enviaron todas; los pendientes son de otras personas.'
+                  : 'Todas las asignaciones activas de este ciclo ya fueron enviadas.'
+              }
             >
               <Table>
                 <TableHeader>
@@ -239,16 +305,27 @@ export default function CicloDetallePage() {
                     <TableHead>Evaluador</TableHead>
                     <TableHead>Correo</TableHead>
                     <TableHead>Evaluado</TableHead>
+                    <TableHead>Rol</TableHead>
                     <TableHead>Respondidas</TableHead>
                     <TableHead>Estado</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(pendientes?.items ?? []).map((fila) => (
+                  {pendientesFiltrados.map((fila) => (
                     <TableRow key={fila.id}>
                       <TableCell className="font-medium">{fila.evaluatorName}</TableCell>
                       <TableCell className="text-muted-foreground">{fila.evaluatorEmail}</TableCell>
-                      <TableCell>{fila.evaluateeName}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span>{fila.evaluateeName}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {detalleEvaluado(fila)}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {fila.evaluatorRoleLabel}
+                      </TableCell>
                       <TableCell className="tabular-nums">{fila.answered}</TableCell>
                       <TableCell>
                         <Badge variant={VARIANTE[fila.status]}>{fila.statusLabel}</Badge>
@@ -285,6 +362,93 @@ export default function CicloDetallePage() {
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Filtros de las dos pestañas: rol del evaluador (jefe inmediato, miembro del
+ * equipo…) y área y dirección del evaluado. Las opciones salen de lo que hay en
+ * el ciclo, y las áreas se acotan a la dirección elegida.
+ */
+function FiltrosAsignaciones({
+  asignaciones,
+  filtradas,
+  filtros,
+  onChange,
+}: {
+  asignaciones: Asignacion[];
+  filtradas: Asignacion[];
+  filtros: FiltrosAsignacion;
+  onChange: (filtros: FiltrosAsignacion) => void;
+}) {
+  const roles = [...new Map(asignaciones.map((a) => [a.evaluatorRole, a.evaluatorRoleLabel]))]
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const direcciones = opcionesDe(
+    asignaciones.map((a) => a.evaluateeDireccion),
+    'Sin dirección',
+  );
+  const areas = opcionesDe(
+    asignaciones
+      .filter((a) => coincide(a, { ...SIN_FILTROS, direccion: filtros.direccion }))
+      .map((a) => a.evaluateeArea),
+    'Sin área',
+  );
+
+  const cambiarDireccion = (direccion: string) => {
+    // Si el área elegida no está en la nueva dirección, se suelta.
+    const sigue = asignaciones.some((a) =>
+      coincide(a, { ...SIN_FILTROS, direccion, area: filtros.area }),
+    );
+    onChange({ ...filtros, direccion, area: sigue ? filtros.area : '' });
+  };
+
+  const hayFiltros = Object.values(filtros).some(Boolean);
+  const activas = filtradas.filter((a) => a.isActive);
+  const respondidas = activas.filter((a) => a.status === 'completada').length;
+
+  return (
+    <Card className="py-4">
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <CampoSelect
+            id="asig-filtro-rol"
+            label="Rol del evaluador"
+            placeholder="Todos los roles"
+            value={filtros.rol}
+            onChange={(rol) => onChange({ ...filtros, rol })}
+            opciones={roles}
+          />
+          <CampoSelect
+            id="asig-filtro-direccion"
+            label="Dirección"
+            placeholder="Todas las direcciones"
+            value={filtros.direccion}
+            onChange={cambiarDireccion}
+            opciones={direcciones}
+          />
+          <CampoSelect
+            id="asig-filtro-area"
+            label="Área"
+            placeholder="Todas las áreas"
+            value={filtros.area}
+            onChange={(area) => onChange({ ...filtros, area })}
+            opciones={areas}
+          />
+          <Button variant="ghost" onClick={() => onChange(SIN_FILTROS)} disabled={!hayFiltros}>
+            <FilterXIcon data-icon="inline-start" />
+            Limpiar
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Área y dirección son las del evaluado.
+          {hayFiltros &&
+            ` Con estos filtros: ${respondidas} de ${activas.length} evaluaciones respondidas${
+              activas.length ? ` (${Math.round((respondidas * 100) / activas.length)}%)` : ''
+            }.`}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

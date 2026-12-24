@@ -1,10 +1,12 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import {
   BarChart3Icon,
+  ClipboardListIcon,
   GaugeIcon,
   ListTodoIcon,
   ListChecksIcon,
   LockIcon,
+  MapIcon,
   TrophyIcon,
   UsersIcon,
 } from 'lucide-react';
@@ -24,6 +26,13 @@ interface Seccion {
   faseDos?: boolean;
   /** Solo para quien tiene equipo a cargo, o para People. */
   soloLider?: boolean;
+  /**
+   * Solo si se le ofrece el tablero de planes: CEO y People, o el líder con
+   * alguien de su equipo en el piloto del plan del objetivo.
+   */
+  soloPlanes?: boolean;
+  /** Solo si tiene el roadmap: con permiso, o por ser dueño de un hito publicado. */
+  soloRoadmap?: boolean;
 }
 
 const SECCIONES: Seccion[] = [
@@ -32,6 +41,8 @@ const SECCIONES: Seccion[] = [
   { to: 'equipo', label: 'Objetivos del equipo', icon: UsersIcon, soloLider: true },
   { to: 'dashboard', label: 'Semáforo del equipo', icon: BarChart3Icon, soloLider: true },
   { to: 'pendientes', label: 'Pendientes', icon: ListTodoIcon, soloLider: true },
+  { to: 'planes', label: 'Planes del equipo', icon: ClipboardListIcon, soloPlanes: true },
+  { to: 'roadmap', label: 'Roadmap', icon: MapIcon, soloRoadmap: true },
   { to: 'top', label: 'Top Performance', icon: TrophyIcon },
 ];
 
@@ -49,7 +60,13 @@ export default function PerformanceLayout() {
   // define su jefe, así que esa vista no tendría a quién mostrarle.
   const esLider =
     !!opciones?.capacidades.esLider || !!opciones?.capacidades.puedeDefinirACualquiera;
-  const visibles = SECCIONES.filter((seccion) => !seccion.soloLider || esLider);
+  const vePlanes = !!opciones?.capacidades.vePlanes;
+  const veRoadmap = !!opciones?.capacidades.veRoadmap;
+  const permitida = (seccion: Seccion) =>
+    (!seccion.soloLider || esLider) &&
+    (!seccion.soloPlanes || vePlanes) &&
+    (!seccion.soloRoadmap || veRoadmap);
+  const visibles = SECCIONES.filter(permitida);
 
   const activa = (seccion: Seccion) => {
     const ruta = seccion.to ? `${BASE}/${seccion.to}` : BASE;
@@ -58,8 +75,12 @@ export default function PerformanceLayout() {
 
   // Escribir la dirección a mano no abre lo que el menú no ofrece: un
   // colaborador que llega a «equipo» o al semáforo vuelve al inicio.
-  const restringida = SECCIONES.some((seccion) => seccion.soloLider && activa(seccion));
-  if (restringida && opciones && !esLider) return <Navigate to={BASE} replace />;
+  const actual = SECCIONES.find(
+    (seccion) =>
+      (seccion.soloLider || seccion.soloPlanes || seccion.soloRoadmap) && activa(seccion),
+  );
+  const restringida = !!actual;
+  if (actual && opciones && !permitida(actual)) return <Navigate to={BASE} replace />;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">

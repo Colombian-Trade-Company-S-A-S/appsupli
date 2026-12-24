@@ -17,6 +17,7 @@ from .aceptacion import puede_responder
 from .api_permissions import (
     aprobador_de,
     es_asesor_o_promotor,
+    plan_habilitado,
     puede_cargar_resultado,
     puede_validar_resultado,
 )
@@ -45,6 +46,8 @@ from .models import (
     Unidad,
 )
 from .periodos import plazo_aceptacion, primer_dia, puede_editarse
+from .plan import editor_id
+from .plan import resumen as resumen_del_plan
 from .plazos import SISTEMA, plazo_del_resultado
 
 
@@ -339,6 +342,10 @@ class ObjetivoSerializer(serializers.ModelSerializer):
     `puede_resolver_edicion` y `puede_editar_con_permiso` dicen qué puede hacer
     con ellos quien pregunta. Para guardar con el permiso, la vista pone la
     solicitud aprobada en el contexto (`edicion_aprobada`).
+
+    `plan` es el resumen del plan del objetivo (ver `plan.py`): su estado y
+    cuántos focos tiene, completados y vencidos. `None` si el dueño no tiene
+    el plan habilitado.
     """
 
     colaborador_nombre = serializers.CharField(source='colaborador.full_name', read_only=True)
@@ -366,6 +373,7 @@ class ObjetivoSerializer(serializers.ModelSerializer):
     resultado = ResultadoSerializer(read_only=True)
     cumplimiento = serializers.SerializerMethodField()
     semaforo = serializers.SerializerMethodField()
+    plan = serializers.SerializerMethodField()
 
     class Meta:
         model = Objetivo
@@ -400,6 +408,7 @@ class ObjetivoSerializer(serializers.ModelSerializer):
             'resultado',
             'cumplimiento',
             'semaforo',
+            'plan',
             'created_at',
         )
         read_only_fields = ('registrado_por', 'estado', 'estado_aceptacion')
@@ -508,6 +517,21 @@ class ObjetivoSerializer(serializers.ModelSerializer):
 
     def get_semaforo(self, obj) -> str | None:
         return semaforo(self.get_cumplimiento(obj))
+
+    def get_plan(self, obj) -> dict | None:
+        """El resumen del plan; `None` si el dueño del objetivo no lo tiene habilitado."""
+        # Una vez por persona en toda la lista: el contexto es el mismo para todas las filas.
+        habilitados = self.context.setdefault('plan_habilitado', {})
+        if obj.colaborador_id not in habilitados:
+            habilitados[obj.colaborador_id] = plan_habilitado(obj.colaborador)
+        if not habilitados[obj.colaborador_id]:
+            return None
+        usuario = self._usuario()
+        return {
+            **resumen_del_plan(obj, timezone.localdate()),
+            # Si quien consulta es quien lo registra: el dueño, o el jefe del asesor.
+            'es_editor': bool(usuario and usuario.pk == editor_id(obj)),
+        }
 
     def validate_periodo(self, valor):
         return primer_dia(valor)

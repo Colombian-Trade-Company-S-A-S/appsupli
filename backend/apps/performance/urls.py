@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import pendientes, seguimiento, views
+from . import pendientes, planes, roadmap_api, seguimiento, views
 
 app_name = 'performance'
 
@@ -43,6 +43,51 @@ urlpatterns = [
         'solicitudes-edicion/<int:pk>/resolver',
         views.resolver_edicion,
         name='solicitud-edicion-resolver',
+    ),
+    # El plan del objetivo: focos, riesgos, apoyos, comentarios y cierre.
+    path('objetivos/<int:pk>/plan', planes.plan_del_objetivo, name='objetivo-plan'),
+    path('objetivos/<int:pk>/plan/focos', planes.agregar_foco, name='objetivo-plan-focos'),
+    path('objetivos/<int:pk>/plan/copiar', planes.copiar_plan, name='objetivo-plan-copiar'),
+    path(
+        'objetivos/<int:pk>/plan/comentarios',
+        planes.comentar_plan,
+        name='objetivo-plan-comentarios',
+    ),
+    path('objetivos/<int:pk>/plan/cerrar', planes.cerrar_plan, name='objetivo-plan-cerrar'),
+    path('objetivos/<int:pk>/plan/reabrir', planes.reabrir_plan, name='objetivo-plan-reabrir'),
+    path('objetivos/<int:pk>/plan/apoyos', planes.pedir_apoyo, name='objetivo-plan-apoyos'),
+    path('planes/focos/<int:pk>', planes.foco, name='plan-foco'),
+    path(
+        'planes/focos/<int:pk>/reprogramar',
+        planes.reprogramar_foco,
+        name='plan-foco-reprogramar',
+    ),
+    path('planes/apoyos', planes.apoyos, name='plan-apoyos'),
+    path('planes/apoyos/<int:pk>/atender', planes.atender_apoyo, name='plan-apoyo-atender'),
+    path('planes/equipo', planes.planes_equipo, name='planes-equipo'),
+    # Roadmap: grandes objetivos de corto, mediano y largo plazo y sus hitos.
+    path('roadmap', roadmap_api.roadmap, name='roadmap'),
+    path('roadmap/opciones', roadmap_api.opciones, name='roadmap-opciones'),
+    path('roadmap/objetivos', roadmap_api.crear_objetivo, name='roadmap-objetivos'),
+    path('roadmap/objetivos/<int:pk>', roadmap_api.objetivo, name='roadmap-objetivo'),
+    path(
+        'roadmap/objetivos/<int:pk>/publicar',
+        roadmap_api.publicar,
+        name='roadmap-objetivo-publicar',
+    ),
+    path(
+        'roadmap/objetivos/<int:pk>/hitos', roadmap_api.agregar_hito, name='roadmap-objetivo-hitos'
+    ),
+    path('roadmap/hitos/<int:pk>', roadmap_api.hito, name='roadmap-hito'),
+    path('roadmap/hitos/<int:pk>/avance', roadmap_api.avance, name='roadmap-hito-avance'),
+    path(
+        'roadmap/hitos/<int:pk>/reprogramar',
+        roadmap_api.reprogramar,
+        name='roadmap-hito-reprogramar',
+    ),
+    path('roadmap/hitos/<int:pk>/cancelar', roadmap_api.cancelar, name='roadmap-hito-cancelar'),
+    path(
+        'roadmap/hitos/<int:pk>/comentarios', roadmap_api.comentar, name='roadmap-hito-comentarios'
     ),
     *router.urls,
 ]

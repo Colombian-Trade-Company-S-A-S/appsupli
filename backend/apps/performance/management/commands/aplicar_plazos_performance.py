@@ -1,5 +1,6 @@
 """
-Acepta los objetivos y aprueba los resultados cuyo plazo venció.
+Acepta los objetivos y aprueba los resultados cuyo plazo venció, y escala las
+peticiones de apoyo de los planes que el líder no atendió a tiempo.
 
 Lo mismo que hace `PlazosMiddleware` cada vez que alguien entra a Objetivos y
 KPIs, a mano: para ver qué cambiaría antes de un deploy (`--simular`) o con
@@ -11,6 +12,7 @@ from datetime import date
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.performance.periodos import etiqueta_dia, etiqueta_mes
+from apps.performance.plan import escalar_apoyos
 from apps.performance.plazos import aplicar_plazos
 
 
@@ -36,6 +38,11 @@ class Command(BaseCommand):
         self._resumir(
             verbo, 'resultados', [(r.objetivo.periodo, p) for r, p in cambios['aprobados']]
         )
+        escalados = escalar_apoyos(hoy, simular=simular)
+        verbo = 'Se escalarían' if simular else 'Escaladas'
+        self.stdout.write(f'{verbo}: {len(escalados)} peticiones de apoyo')
+        for apoyo, plazo in escalados:
+            self.stdout.write(f'  #{apoyo.pk} · plazo {etiqueta_dia(plazo)} de {plazo.year}')
 
     def _resumir(self, verbo: str, que: str, filas: list[tuple[date, date]]) -> None:
         self.stdout.write(f'{verbo}: {len(filas)} {que}')

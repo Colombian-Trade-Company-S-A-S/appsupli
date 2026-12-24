@@ -198,7 +198,9 @@ class CycleViewSet(ValuationViewSet):
         """GET /ciclos/{id}/asignaciones — el tablero de quién evalúa a quién."""
         ciclo = self.get_object()
         qs = sin_fotos(
-            Assignment.objects.filter(cycle=ciclo).select_related('evaluator', 'evaluatee', 'cycle')
+            Assignment.objects.filter(cycle=ciclo).select_related(
+                'evaluator', 'evaluatee__area', 'cycle'
+            )
         )
         rol = request.query_params.get('evaluator_role')
         estado = request.query_params.get('status')
@@ -301,7 +303,7 @@ class CycleViewSet(ValuationViewSet):
         qs = (
             Assignment.objects.filter(cycle=ciclo, is_active=True)
             .exclude(status=AssignmentStatus.COMPLETED)
-            .select_related('evaluator', 'evaluatee', 'cycle')
+            .select_related('evaluator', 'evaluatee__area', 'cycle')
             .defer('evaluator__foto', 'evaluatee__foto')
             .order_by('evaluator__first_name', 'evaluatee__first_name')
         )
@@ -331,7 +333,7 @@ def _cycle_progress(ciclo) -> dict:
 
 class AssignmentViewSet(ValuationViewSet):
     queryset = sin_fotos(
-        Assignment.objects.select_related('cycle', 'evaluator', 'evaluatee')
+        Assignment.objects.select_related('cycle', 'evaluator', 'evaluatee__area')
     ).order_by('cycle', 'evaluatee__first_name')
     serializer_class = AssignmentSerializer
     permission_classes = [HasValuationApp, CanManageCycles]

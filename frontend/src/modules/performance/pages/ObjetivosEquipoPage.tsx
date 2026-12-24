@@ -67,6 +67,7 @@ import { FormularioObjetivo } from '../components/FormularioObjetivo';
 import { FormularioResultado } from '../components/FormularioResultado';
 import { RevisionResultado } from '../components/RevisionResultado';
 import { TablaObjetivos } from '../components/TablaObjetivos';
+import { PlanDelObjetivo } from '../components/plan/PlanDelObjetivo';
 
 /**
  * «Objetivos del equipo»: la pantalla del mockup aprobado.
@@ -88,6 +89,8 @@ export default function ObjetivosEquipoPage() {
   const [pendientes, setPendientes] = useState<PesoIncompleto | null>(null);
   const [cargando, setCargando] = useState<Objetivo | null>(null);
   const [revisandoId, setRevisandoId] = useState<number | null>(null);
+  // El plan del objetivo que se está viendo: el líder lo revisa y lo comenta.
+  const [planDe, setPlanDe] = useState<number | null>(null);
   const [excepcion, setExcepcion] = useState(false);
   const [hasta, setHasta] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -416,6 +419,7 @@ export default function ObjetivosEquipoPage() {
             // quién puede qué. Hasta que el mes termine no hay qué cargar.
             onRevisar={(objetivo) => setRevisandoId(objetivo.id)}
             puedeCargar={(objetivo) => terminado && objetivo.puedeCargar}
+            onPlan={(objetivo) => setPlanDe(objetivo.id)}
           />
         </EstadoTabla>
         <div className="px-6 pb-6">
@@ -506,6 +510,8 @@ export default function ObjetivosEquipoPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PlanDelObjetivo objetivo={planDe} onCerrar={() => setPlanDe(null)} />
 
       <ConfirmarBorrado
         abierto={!!porBorrar}

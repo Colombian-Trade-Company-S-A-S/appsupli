@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   CircleCheckIcon,
   CircleXIcon,
+  ClipboardListIcon,
   ClockIcon,
   EyeIcon,
   HistoryIcon,
@@ -43,6 +44,7 @@ import {
 import { AccionesEdicion, EstadoEdicion, HistorialEdiciones } from './EdicionConPermiso';
 import { HistorialResultado } from './HistorialResultado';
 import { SemaforoBadge } from './Piezas';
+import { ResumenPlanCelda } from './plan/PiezasPlan';
 
 /** El color de cada estado del flujo: lo que pide una acción se nota. */
 const ESTILO_REVISION: Record<EstadoRevision, { icono: LucideIcon; clase: string }> = {
@@ -120,6 +122,7 @@ export function TablaObjetivos({
   onRevisar,
   puedeCargar,
   conEdicionConPermiso = false,
+  onPlan,
 }: {
   objetivos: Objetivo[];
   soloLectura?: boolean;
@@ -135,8 +138,12 @@ export function TablaObjetivos({
    * esa solicitud y, ya aprobada, editar una vez. Solo en «Objetivos del equipo».
    */
   conEdicionConPermiso?: boolean;
+  /** Abre el plan del objetivo. Sin esto, la columna del plan no se muestra. */
+  onPlan?: (objetivo: Objetivo) => void;
 }) {
   const [historialDe, setHistorialDe] = useState<Objetivo | null>(null);
+  // La columna del plan, solo si alguna fila lo trae: el piloto se activa por persona.
+  const conPlan = !!onPlan && objetivos.some((objetivo) => objetivo.plan !== null);
   // El historial lo abre cualquiera que vea la fila: el colaborador, su jefe,
   // People y admin (el backend solo manda los objetivos que cada quien ve).
   // Trae la aceptación del objetivo y el resultado; el del resultado, quien
@@ -167,6 +174,7 @@ export function TablaObjetivos({
           <TableRow>
             <TableHead>Objetivo</TableHead>
             <TableHead className="text-right">Peso</TableHead>
+            {conPlan && <TableHead>Plan</TableHead>}
             <TableHead>Cumplimiento</TableHead>
             {conAcciones && <TableHead className="w-32" />}
           </TableRow>
@@ -192,6 +200,33 @@ export function TablaObjetivos({
               <TableCell className="text-right font-medium tabular-nums">
                 {Number(objetivo.peso)}%
               </TableCell>
+              {conPlan && (
+                <TableCell>
+                  {objetivo.plan ? (
+                    <div className="flex flex-col items-start gap-2">
+                      <ResumenPlanCelda plan={objetivo.plan} />
+                      {objetivo.plan.disponible && (
+                        <Button
+                          variant={
+                            objetivo.plan.esEditor && objetivo.plan.estado === 'sin_plan'
+                              ? 'default'
+                              : 'outline'
+                          }
+                          size="sm"
+                          onClick={() => onPlan?.(objetivo)}
+                        >
+                          <ClipboardListIcon data-icon="inline-start" />
+                          {objetivo.plan.esEditor && objetivo.plan.estado === 'sin_plan'
+                            ? 'Registrar plan'
+                            : 'Ver plan'}
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+              )}
               <TableCell>
                 <SemaforoBadge semaforo={objetivo.semaforo} cumplimiento={objetivo.cumplimiento} />
                 {objetivo.resultado && (

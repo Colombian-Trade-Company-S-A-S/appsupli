@@ -91,6 +91,7 @@ from .periodos import (
     rango,
     ultimo_dia_para_editar,
 )
+from .plan import ve_planes
 from .plantilla import COLUMNAS, NOTA
 from .serializers import (
     ObjetivoSerializer,
@@ -174,9 +175,13 @@ def objetivos_para_serializar():
             'resultado__cargado_por',
             'resultado__validado_por',
             'resultado__feedback_por',
+            'plan',
         )
     ).prefetch_related(
         'resultado__evidencias',
+        # Lo que cuenta el resumen del plan: sus focos y sus peticiones de apoyo.
+        'plan__focos',
+        'plan__apoyos',
         usuarios_sin_foto('resultado__historial__autor'),
         usuarios_sin_foto('historial__autor'),
         # Las solicitudes de edición, con quién la pidió y quién respondió.
@@ -781,7 +786,11 @@ def opciones(request):
                 *cortes_del_anio(timezone.localdate().year - 1),
             ],
             'semaforo': cortes_semaforo(),
-            'capacidades': capacidades(request.user),
+            'capacidades': {
+                **capacidades(request.user),
+                # Solo acá: mira el equipo completo hacia abajo (ver `plan.ve_planes`).
+                've_planes': ve_planes(request.user),
+            },
         }
     )
 

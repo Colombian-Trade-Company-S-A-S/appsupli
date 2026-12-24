@@ -1,12 +1,7 @@
 import { api, httpClient } from '@/shared/api/http-client';
 
 /** Escala oficial: el valor 1-5 y su significado. */
-export type Nivel =
-  | 'referente'
-  | 'consolidado'
-  | 'desarrollo'
-  | 'acompanamiento'
-  | 'intervencion';
+export type Nivel = 'referente' | 'consolidado' | 'desarrollo' | 'acompanamiento' | 'intervencion';
 
 export type TipoEvaluacion = 'lider' | 'operativo';
 export type TipoCiclo = TipoEvaluacion | 'mixta';
@@ -95,6 +90,9 @@ export interface Asignacion {
   evaluatee: number;
   evaluateeName: string;
   evaluateePosition: string;
+  /** Área y dirección del evaluado, como vienen de Odoo; vacías si no tiene. */
+  evaluateeArea: string;
+  evaluateeDireccion: string;
   evaluatorRole: RolEvaluador;
   evaluatorRoleLabel: string;
   evaluationType: TipoEvaluacion;
@@ -491,9 +489,11 @@ export const valoracionApi = {
     consolidar: (id: number) =>
       api.post<{ processed: number; message: string }>(`${RUTA}/ciclos/${id}/consolidar`),
     pendientes: (id: number) =>
-      api.get<{ items: Array<Asignacion & { answered: number; evaluatorEmail: string }>; total: number; progress: Avance }>(
-        `${RUTA}/ciclos/${id}/pendientes`,
-      ),
+      api.get<{
+        items: Array<Asignacion & { answered: number; evaluatorEmail: string }>;
+        total: number;
+        progress: Avance;
+      }>(`${RUTA}/ciclos/${id}/pendientes`),
   },
 
   asignaciones: {
@@ -518,7 +518,8 @@ export const valoracionApi = {
   },
 
   resultados: {
-    list: (params?: Record<string, unknown>) => api.getList<Resultado>(`${RUTA}/resultados`, params),
+    list: (params?: Record<string, unknown>) =>
+      api.getList<Resultado>(`${RUTA}/resultados`, params),
     detalle: (id: number, params?: Record<string, unknown>) =>
       api.get<DetalleResultado>(`${RUTA}/resultados/${id}`, params),
     mios: () =>
@@ -545,8 +546,7 @@ export const valoracionApi = {
   },
 
   informes: {
-    dashboard: (filtros: Segmentacion) =>
-      api.get<Dashboard>(`${RUTA}/dashboard`, aParams(filtros)),
+    dashboard: (filtros: Segmentacion) => api.get<Dashboard>(`${RUTA}/dashboard`, aParams(filtros)),
     persona: (id: number, filtros: Segmentacion) =>
       api.get<{
         person: {

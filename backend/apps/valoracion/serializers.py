@@ -165,6 +165,12 @@ class AssignmentSerializer(serializers.ModelSerializer):
     evaluator_name = serializers.CharField(source='evaluator.full_name', read_only=True)
     evaluatee_name = serializers.CharField(source='evaluatee.full_name', read_only=True)
     evaluatee_position = serializers.CharField(source='evaluatee.position', read_only=True)
+    # Área y dirección del evaluado (vienen de Odoo): con ellas se filtra el
+    # tablero del ciclo.
+    evaluatee_area = serializers.CharField(
+        source='evaluatee.area.name', read_only=True, default=''
+    )
+    evaluatee_direccion = serializers.CharField(source='evaluatee.direccion', read_only=True)
     evaluator_role_label = serializers.CharField(
         source='get_evaluator_role_display', read_only=True
     )
@@ -185,6 +191,8 @@ class AssignmentSerializer(serializers.ModelSerializer):
             'evaluatee',
             'evaluatee_name',
             'evaluatee_position',
+            'evaluatee_area',
+            'evaluatee_direccion',
             'evaluator_role',
             'evaluator_role_label',
             'evaluation_type',

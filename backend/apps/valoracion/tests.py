@@ -611,6 +611,43 @@ def test_generar_asignaciones_desde_el_organigrama(app_valoracion):
     assert Assignment.objects.filter(cycle=ciclo).count() == total
 
 
+def test_el_tablero_del_ciclo_trae_area_y_direccion_del_evaluado(app_valoracion, ciclo):
+    """Con ellas People filtra las asignaciones y los pendientes del ciclo."""
+    people = crear_usuario('people@supli.tech', app_valoracion)
+    dar_rol(people, 'people', ['valoracion:cycles:manage'])
+    area = Area.objects.create(name='Trade')
+    jefe = crear_usuario('jefe@supli.tech', app_valoracion, kind=User.Kind.LEADER)
+    persona = crear_usuario(
+        'persona@supli.tech', app_valoracion, manager=jefe, area=area, direccion='Comercial'
+    )
+    Assignment.objects.create(
+        cycle=ciclo,
+        evaluator=jefe,
+        evaluatee=persona,
+        evaluator_role=EvaluatorRole.MANAGER,
+        evaluation_type=EvaluationType.LEADER,
+    )
+    Assignment.objects.create(
+        cycle=ciclo,
+        evaluator=persona,
+        evaluatee=jefe,
+        evaluator_role=EvaluatorRole.TEAM,
+        evaluation_type=EvaluationType.LEADER,
+    )
+    cliente = cliente_de(people)
+
+    filas = cliente.get(f'/api/valoracion/ciclos/{ciclo.id}/asignaciones').data
+    por_evaluado = {fila['evaluatee']: fila for fila in filas}
+    assert por_evaluado[persona.id]['evaluatee_area'] == 'Trade'
+    assert por_evaluado[persona.id]['evaluatee_direccion'] == 'Comercial'
+    # Sin área ni dirección en Odoo llegan vacías, no nulas.
+    assert por_evaluado[jefe.id]['evaluatee_area'] == ''
+    assert por_evaluado[jefe.id]['evaluatee_direccion'] == ''
+
+    pendientes = cliente.get(f'/api/valoracion/ciclos/{ciclo.id}/pendientes').data['items']
+    assert {fila['evaluatee_area'] for fila in pendientes} == {'Trade', ''}
+
+
 def test_reabrir_borra_respuestas_y_recalcula(app_valoracion, banco, ciclo):
     people = crear_usuario('people@supli.tech', app_valoracion)
     dar_rol(people, 'people', ['valoracion:cycles:manage'])

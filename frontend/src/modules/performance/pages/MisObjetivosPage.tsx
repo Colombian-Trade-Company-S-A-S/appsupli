@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ClockIcon, InfoIcon, ListChecksIcon, LockIcon } from 'lucide-react';
+import { ClipboardListIcon, ClockIcon, InfoIcon, ListChecksIcon, LockIcon } from 'lucide-react';
 import {
   Alert,
   AlertDescription,
@@ -29,6 +29,7 @@ import { useMisObjetivos, useOpcionesPerformance, useResumenPerformance } from '
 import { BannerPonderacion, LeyendaSemaforo, Selector } from '../components/Piezas';
 import { FormularioResultado } from '../components/FormularioResultado';
 import { TablaObjetivos } from '../components/TablaObjetivos';
+import { PlanDelObjetivo } from '../components/plan/PlanDelObjetivo';
 
 /**
  * Lo que ve el colaborador: sus objetivos del mes, en solo lectura.
@@ -39,6 +40,9 @@ import { TablaObjetivos } from '../components/TablaObjetivos';
  *
  * `?periodo=2026-12-01` abre ese mes: es a donde llevan los avisos de
  * objetivos por aceptar.
+ *
+ * Con el plan del objetivo habilitado (el piloto), cada objetivo aceptado
+ * lleva su plan: hasta cinco focos, los riesgos, los apoyos y el cierre.
  */
 export default function MisObjetivosPage() {
   const { data: opciones } = useOpcionesPerformance();
@@ -47,6 +51,7 @@ export default function MisObjetivosPage() {
   const [params] = useSearchParams();
   const [periodo, setPeriodo] = useState(params.get('periodo') ?? '');
   const [cargando, setCargando] = useState<Objetivo | null>(null);
+  const [planDe, setPlanDe] = useState<number | null>(null);
   const elegido = periodo || periodoPorDefecto(periodos);
   const { data: objetivos = [], isLoading } = useMisObjetivos(elegido ? mesDe(elegido) : undefined);
 
@@ -67,6 +72,11 @@ export default function MisObjetivosPage() {
   const otrosMeses = (resumen?.porAceptar ?? []).filter(
     (fila) => mesDe(fila.periodo) !== mesDe(elegido),
   );
+  // Los planes que le toca registrar a la persona en este mes.
+  const conPlan = objetivos.filter((o) => o.plan?.esEditor && o.plan.disponible);
+  const sinPlan = conPlan.filter((o) => o.plan?.estado === 'sin_plan');
+  // Cuando el mes termina, cada plan se cierra: hasta el día 5 del siguiente.
+  const porCerrar = terminado ? conPlan.filter((o) => o.plan?.estado !== 'cerrado') : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -144,6 +154,41 @@ export default function MisObjetivosPage() {
         />
       )}
 
+      {sinPlan.length > 0 && (
+        <Alert>
+          <ClipboardListIcon />
+          <AlertTitle>
+            {sinPlan.length === 1
+              ? 'Un objetivo sigue sin plan'
+              : `${sinPlan.length} objetivos siguen sin plan`}
+          </AlertTitle>
+          <AlertDescription className="text-pretty">
+            Registra cómo lo vas a cumplir: hasta 5 focos con responsable, fecha y estado, los
+            riesgos y lo que necesitas de otras áreas.
+            {sinPlan.some((o) => o.plan?.registroVencido)
+              ? ' El registro ya venció: todavía puedes hacerlo.'
+              : ' El registro va hasta el día 3 del mes.'}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {porCerrar.length > 0 && (
+        <Alert>
+          <ClipboardListIcon />
+          <AlertTitle>
+            {porCerrar.length === 1
+              ? 'Un plan por cerrar'
+              : `${porCerrar.length} planes por cerrar`}
+          </AlertTitle>
+          <AlertDescription className="text-pretty">
+            {etiquetaMes(elegido)} terminó: cierra cada plan con qué funcionó y qué ajustamos.
+            {porCerrar.some((o) => o.plan?.cierreVencido)
+              ? ' El plazo de cierre ya venció: todavía puedes hacerlo.'
+              : ' El cierre va hasta el día 5 del mes siguiente.'}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {objetivos.length > 0 && !terminado && !loRegistraElJefe && (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <InfoIcon className="mt-0.5 size-4 shrink-0" />
@@ -177,12 +222,15 @@ export default function MisObjetivosPage() {
             soloLectura
             onCargar={setCargando}
             puedeCargar={mio}
+            onPlan={(objetivo) => setPlanDe(objetivo.id)}
           />
         </EstadoTabla>
         <div className="px-6 pb-6">
           <LeyendaSemaforo cortes={opciones?.semaforo} />
         </div>
       </Card>
+
+      <PlanDelObjetivo objetivo={planDe} onCerrar={() => setPlanDe(null)} />
 
       <Dialog open={!!cargando} onOpenChange={(abierto) => !abierto && setCargando(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">

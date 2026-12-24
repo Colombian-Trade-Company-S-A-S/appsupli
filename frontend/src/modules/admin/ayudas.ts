@@ -127,6 +127,25 @@ export const AYUDA_PERMISOS: Record<string, Ayuda> = {
       'Ver quién pidió editar un objetivo de un mes ya congelado y aprobarlo o rechazarlo. Si lo aprueba, quien lo pidió puede editarlo una sola vez y queda en el historial cómo estaba y cómo quedó.',
     ojo: 'No viene con el rol de People: se da persona por persona. Nadie aprueba lo que pidió él mismo, y los administradores lo tienen siempre.',
   },
+  'performance:plan:usar': {
+    texto:
+      'Sus objetivos del mes llevan plan: hasta 5 focos con responsable, fecha y estado, los riesgos, las peticiones de apoyo a otras áreas y el cierre con qué funcionó y qué ajustamos. Su líder lo ve en «Planes del equipo» y lo comenta.',
+    ojo: 'Es para el piloto: se activa persona por persona (o con un rol para un grupo). Mira al dueño del objetivo, no a quien lo consulta; a los asesores y promotores el plan se lo registra su jefe.',
+  },
+  'performance:roadmap:ver': {
+    texto:
+      'Ve la pestaña Roadmap: los grandes objetivos publicados de toda la compañía y sus hitos, en lista y en la línea de tiempo, con el semáforo de hitos. No cambia nada.',
+    ojo: 'Quien es dueño de un hito publicado entra aunque no tenga este permiso, para actualizar el suyo.',
+  },
+  'performance:roadmap:gestionar': {
+    texto:
+      'Para líderes: crea grandes objetivos, les agrega hitos con dueño y fecha, los publica y después reprograma (con motivo) o cancela sus hitos. Edita los que lidera él o alguien de su equipo hacia abajo; los demás solo los ve.',
+  },
+  'performance:roadmap:administrar': {
+    texto:
+      'Para People y el CEO: ve y edita todo el roadmap, también lo que sigue en borrador, y pone a cualquiera de líder de un gran objetivo.',
+    ojo: 'Los administradores lo tienen siempre.',
+  },
 
   'valoracion:config:manage': {
     texto: 'Cambiar qué se evalúa: las competencias y las preguntas de las evaluaciones.',

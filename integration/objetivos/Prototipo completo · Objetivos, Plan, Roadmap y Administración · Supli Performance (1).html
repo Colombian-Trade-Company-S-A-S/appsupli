@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipo completo · Objetivos, Plan, Roadmap y Administración · Supli Performance</title>
+<style>
+:root{--acc:#7c5cf0;--acc-d:#5b3fd9;--ink:#1c1a2e;--mut:#6b6880;--line:#e6e4f0;--soft:#f7f6fc;--ok:#15803d;--warn:#b45309;--bad:#b42318;--done:#8b5cf6}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif;background:#f3f2f8;color:var(--ink);font-size:14px;text-wrap:pretty}
+button,select,input,textarea{font:inherit}
+h1,h2,h3{text-wrap:balance;margin:0}
+header.top{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.proto{font-weight:700;color:var(--acc-d)}
+.seg{display:inline-flex;background:#efedf7;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 12px;border-radius:8px;cursor:pointer;color:var(--mut);font-weight:600}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px #0002}
+.note{margin-left:auto;color:var(--mut);font-size:12px}
+.nav{background:#fff;border-bottom:1px solid var(--line);padding:0 20px;display:flex;gap:4px;flex-wrap:wrap}
+.nav button,.tabs button{background:none;border:0;padding:12px 12px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;font-weight:600}
+.nav button.on,.tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 16px;flex-wrap:wrap}
+.cnt{background:#fde2e2;color:#b42318;border-radius:999px;padding:0 7px;font-size:11px;margin-left:4px}
+main{padding:22px 28px 60px;max-width:1180px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.mut{color:var(--mut)}
+.small{font-size:12px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#eee;white-space:nowrap}
+.pill.sin,.pill.off,.pill.nd{background:#f1f1f4;color:#555}.pill.reg{background:#e0ecff;color:#1d4ed8}.pill.ejec{background:#dcfce7;color:#15803d}.pill.cer{background:#ede9fe;color:#6d28d9}
+.pill.ok{background:#dcfce7;color:#15803d}.pill.rej{background:#fde2e2;color:#b42318}.pill.pend{background:#fff4d6;color:#8a6100}
+.btn{border:1px solid #d9d5ea;background:#fff;padding:7px 12px;border-radius:9px;cursor:pointer;color:var(--ink);font-weight:600}
+.btn:hover{border-color:#b9afe9}
+.btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.p:hover{background:var(--acc-d)}
+.btn.g{border-color:transparent;background:transparent;color:var(--acc-d);padding:6px 8px}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,[data-act]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{border:1px solid #d9d5ea;border-radius:9px;padding:8px 10px;background:#fff;width:100%;color:var(--ink)}
+input[type=checkbox]{width:auto}
+input[type=range]{padding:0}
+textarea{resize:vertical;min-height:58px}
+input:disabled,select:disabled,textarea:disabled{background:#f7f6fc;color:#4b4862;border-color:#ecebf3}
+label{display:block;font-weight:600;font-size:12px;color:var(--mut);margin:0 0 4px}
+.sel{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0;color:var(--ink)}
+.sel select{width:auto}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+.fe{font-size:12px;color:var(--bad);margin-top:4px}
+.sec{font-size:12px;font-weight:700;color:var(--acc-d);text-transform:uppercase;letter-spacing:.05em;margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sec small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--mut)}
+.crumbs{font-size:13px;color:var(--mut);margin-bottom:10px}
+.crumbs a{color:var(--acc-d);cursor:pointer;text-decoration:underline}
+.objhead{display:flex;gap:18px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.objhead h2{font-size:18px;margin:4px 0}
+.prog{min-width:260px;flex:0 0 300px}
+.bar{height:8px;background:#e7e4f3;border-radius:8px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.cycle{display:flex;margin:14px 0 0}
+.cycle div{flex:1;padding:8px 10px;background:var(--soft);font-size:12px;color:var(--mut);border-right:2px solid #fff}
+.cycle div:first-child{border-radius:10px 0 0 10px}.cycle div:last-child{border-radius:0 10px 10px 0;border-right:0}
+.cycle div.on{background:#ece7fd;color:var(--acc-d);font-weight:700}
+.cycle div.done{background:#dcfce7;color:#15803d}
+.savestat{font-size:12px;color:var(--mut);margin-left:auto}
+.foco{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#fff}
+.foco.fvenc{border-color:#f5b5ad;background:#fffafa}
+.foco.fdone{background:#fbfffc;border-color:#cdeed9}
+.fhead{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
+.fnum{width:30px;height:30px;border-radius:50%;background:#efedf7;color:var(--acc-d);display:grid;place-items:center;font-weight:700;margin-top:2px}
+.fdone .fnum{background:#15803d;color:#fff}
+.fgrid{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr;gap:10px;margin:12px 0 0 44px}
+.fgrid>div{min-width:0}
+.factions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0 44px;align-items:center}
+.inline{margin:12px 0 0 44px;background:var(--soft);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr 2fr auto;gap:10px;align-items:end}
+.inline.col1{grid-template-columns:1fr;margin-left:0}
+.inline .msg{grid-column:1/-1;font-size:12px;color:var(--bad)}
+.coms{margin:10px 0 0 44px}
+.com{background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px}
+.com small{display:block;color:var(--mut);margin-bottom:2px}
+.reprog{font-size:12px;color:var(--mut);margin:8px 0 0 44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1px solid #d9d5ea;background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:12px;color:var(--ink);text-align:left}
+.chip[aria-pressed=true]{background:#ece7fd;border-color:var(--acc);color:var(--acc-d);font-weight:600}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl th{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.tbl tr.warnrow{background:#fffafa}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi.bad .big{color:var(--bad)}.kpi.warn .big{color:var(--warn)}.kpi.good .big{color:var(--ok)}.kpi.done .big{color:var(--done)}
+.apo{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff}
+.apo .t{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.apo p{margin:6px 0 0}
+.dec h3{font-size:14px;margin:4px 0 8px}
+.dec li{margin:6px 0;line-height:1.45}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:6px;vertical-align:1px}
+.tag.c{background:#dcfce7;color:#15803d}.tag.p{background:#fff4d6;color:#8a6100}.tag.o{background:#fde2e2;color:#b42318}
+.banner{border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.banner.ok{background:#ecfbf3;border:1px solid #bdebd3;color:#0f5132}
+.banner.warn{background:#fff8e6;border:1px solid #f6d68a;color:#7a5200}
+.banner.info{background:#f4f1ff;border:1px solid #ddd3ff;color:#3b2a8a}
+.strip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input{flex:1;min-width:160px}
+.stack{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.err{color:var(--bad);font-size:12px}
+.insight{background:#fff7f7;border:1px solid #fecdd3;border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:flex-start}
+.insight .ic{width:26px;height:26px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.insight b{color:#9f1239}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.toolbar select{width:auto}
+.tlwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+#tl{display:block;min-width:1000px;width:100%;height:auto;user-select:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:10px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dotc{width:10px;height:10px;border-radius:2px;display:inline-block;transform:rotate(45deg)}
+.lines{display:inline-block;width:22px;border-top:2px solid #b9a8f7}
+.lines.red{border-top:2px dashed #ef4444}
+.grid2{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;margin-top:14px;align-items:start}
+.det h3{margin:2px 0 6px;font-size:16px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;font-size:13px;margin:12px 0}
+.kv div:nth-child(odd){color:var(--mut)}
+.chain{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.hchip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-left:4px solid #9ca3af;border-radius:8px;padding:4px 8px;background:#fff;cursor:pointer;max-width:100%;font:inherit;font-size:12px;color:var(--ink)}
+.hchip b{white-space:nowrap}
+.arrow{color:var(--mut)}
+.risk{padding:10px 0;border-bottom:1px solid var(--line)}
+.risk:last-child{border-bottom:0}
+.risk button{all:unset;cursor:pointer;display:block;width:100%}
+.risk button:focus-visible{outline:2px solid var(--acc)}
+.hist{font-size:12px;color:var(--mut)}
+.hist div{padding:5px 0;border-bottom:1px dashed var(--line)}
+.sw{position:relative;display:inline-block;width:38px;height:22px}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:#d4cfe3;border-radius:22px;cursor:pointer;transition:.2s}
+.sw span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked + span{background:var(--acc)}
+.sw input:checked + span:before{transform:translateX(16px)}
+.sw input:focus-visible + span{outline:2px solid var(--acc);outline-offset:2px}
+.foot{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 0;margin-top:20px;display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.msg{margin-right:auto;font-size:13px;color:#b42318}
+.msg.ok{color:#15803d}
+.hlist{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}
+@media(max-width:900px){.fgrid{grid-template-columns:1fr;margin-left:0}.factions,.coms,.reprog{margin-left:0}.inline{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.cycle{flex-direction:column}.cycle div{border-radius:0!important}.grid2{grid-template-columns:1fr}.kv{grid-template-columns:110px 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.app{display:flex;min-height:100vh}
+.side{width:244px;flex:none;background:#1f1b36;color:#d9d5ee;padding:16px 12px;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.sbrand{display:flex;gap:10px;align-items:center;padding:4px 8px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px}
+.sbrand b{color:#fff;display:block;font-size:15px}
+.sbrand small{color:#a9a3c9;font-size:11px}
+.lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#8f89b3;padding:0 8px 6px}
+.side .seg{display:flex;flex-direction:column;width:100%;background:#2a2549}
+.side .seg button{color:#c9c3e6;text-align:left;padding:7px 10px}
+.side .seg button.on{background:#3d3570;color:#fff;box-shadow:none}
+.mgroup{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#8f89b3;padding:12px 10px 4px}
+.mi{display:flex;width:100%;align-items:center;gap:9px;background:none;border:0;color:#d9d5ee;padding:8px 10px;border-radius:9px;cursor:pointer;text-align:left;font-size:13px}
+.mi:hover{background:#2a2549}
+.mi.on{background:#3d3570;color:#fff;font-weight:600}
+.mi[disabled]{opacity:.5;cursor:default}
+.mi[disabled]:hover{background:none}
+.mi .ic{width:16px;text-align:center;opacity:.85}
+.mi .soon{margin-left:auto;font-size:10px;background:#2a2549;border-radius:999px;padding:1px 7px;color:#a9a3c9}
+.sfoot{margin-top:auto;font-size:11px;color:#8f89b3;padding:8px;line-height:1.4}
+.content{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{background:#fff;border-bottom:1px solid var(--line);padding:12px 26px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.crumb{font-weight:700;font-size:15px}
+.crumb span{color:var(--mut);font-weight:500}
+.topbar .sel{margin-left:auto}
+main{padding:22px 26px 60px;max-width:1180px;width:100%;margin:0}
+@media(max-width:900px){.app{display:block}.side{position:static;width:auto;height:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="sbrand"><span class="logo">S</span><div><b>Supli</b><small>appsupli · Supli Performance</small></div></div>
+  <div>
+    <div class="lbl">Ver como</div>
+    <div class="seg" role="group" aria-label="Vista por rol">
+      <button data-act="role" data-role="col" data-rb="col">Colaborador</button>
+      <button data-act="role" data-role="lead" data-rb="lead">Líder</button>
+      <button data-act="role" data-role="adm" data-rb="adm">People / Admin</button>
+    </div>
+  </div>
+  <nav id="nav" aria-label="Menú principal"></nav>
+  <div class="sfoot">Prototipo · datos de ejemplo · los cambios viven solo en esta sesión</div>
+</aside>
+<div class="content">
+  <div class="topbar"><div class="crumb" id="crumb"></div><span id="sel"></span></div>
+  <main id="main"></main>
+</div>
+</div>
+
+<script>
+/* ===================== DATOS ===================== */
+const TODAY='2026-12-04', MES_INI='2026-12-01', MES_FIN='2026-12-31';
+const FE=['No iniciado','En curso','Completado','No realizado'];
+const HE=['No iniciado','En curso','Completado','Reprogramado','Cancelado'];
+const PSL={off:'No habilitado',sin:'Sin plan',reg:'Registrado',ejec:'Ejecutado',cer:'Cerrado'};
+const STATE={pendiente:['Pendiente de aceptar','pend'],aceptado:['Aceptado','ok'],rechazado:['Rechazado','rej']};
+const RL={none:'Sin acceso',lider:'Líder (reprograma)',dueno:'Dueño de hito',lectura:'Solo lectura'};
+const SEM={verde:'#16a34a',amarillo:'#d97706',rojo:'#dc2626',morado:'#8b5cf6',gris:'#9ca3af'};
+const SEML={verde:'En tiempo',amarillo:'En riesgo',rojo:'Vencido',morado:'Completado',gris:'Cancelado'};
+const AREAS=['Tech','Comercial','Financiera','People','Presidencia'];
+const AREA_SUP=['Logística','Finanzas','Comercial','Tech','People','Presidencia','Trade Marketing'];
+const REF={p1:'People Manager',p2:'CEO',p3:'Gerente Financiero'};
+const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MESL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MS=864e5;
+
+const people=[
+ {id:'u1',name:'María Pérez',area:'Trade Marketing',cargo:'Asesora Comercial',rol:'colaborador',lider:'u6'},
+ {id:'u2',name:'Carlos Gómez',area:'Trade Marketing',cargo:'Promotor',rol:'colaborador',lider:'u6'},
+ {id:'u4',name:'Luis Martínez',area:'Trade Marketing',cargo:'Trade Specialist',rol:'colaborador',lider:'u6'},
+ {id:'u3',name:'Andrea Rojas',area:'Tech',cargo:'Desarrolladora BI',rol:'colaborador',lider:'u7'},
+ {id:'u5',name:'Sofía Castro',area:'Finanzas',cargo:'Analista',rol:'colaborador',lider:'u7'},
+ {id:'u6',name:'Líder Trade Marketing (ejemplo)',area:'Comercial',cargo:'Líder de área',rol:'lider',lider:null},
+ {id:'u7',name:'Líder Tech (ejemplo)',area:'Tech',cargo:'Líder de área',rol:'lider',lider:null}
+];
+const P=id=>people.find(p=>p.id===id);
+const nm=id=>P(id)?.name||REF[id]||'—';
+const team=lid=>people.filter(x=>x.lider===lid);
+
+const GOS=[
+ {id:'g1',n:'Supli Performance en appsupli: piloto y ruta a producción',h:'Corto',dir:'Tech',aporta:'g3'},
+ {id:'g2',n:'Datos BI autogestionados para Trade Marketing',h:'Corto',dir:'Tech',aporta:'g3'},
+ {id:'g3',n:'Gestión integral de desempeño y estrategia en appsupli',h:'Mediano',dir:'Presidencia',aporta:'g4'},
+ {id:'g4',n:'Supli OS: operación digital en Colombia, México, Perú y EE. UU.',h:'Largo',dir:'Presidencia',aporta:null}
+];
+const goOf=id=>GOS.find(g=>g.id===id);
+
+const RH=[
+ {id:'h1',n:'Piloto de objetivos y planes con 5 colaboradores',go:'g1',area:'Tech',dueno:'u7',date:'2026-12-11',orig:'2026-12-11',estado:'En curso',avance:40,dep:[],reprog:[],evid:''},
+ {id:'h2',n:'Plan del objetivo en producción',go:'g1',area:'Tech',dueno:'u7',date:'2026-12-18',orig:'2026-12-18',estado:'En curso',avance:20,dep:['h1'],reprog:[],evid:''},
+ {id:'h3',n:'Roadmap estratégico v1 para el Leadership Team',go:'g1',area:'Tech',dueno:'u7',date:'2027-01-08',orig:'2026-12-22',estado:'No iniciado',avance:0,dep:['h2'],reprog:[{from:'2026-12-22',to:'2027-01-08',motivo:'Espera validación de People del piloto',by:'u7',at:'2026-12-01'}],evid:''},
+ {id:'h4',n:'Ingesta automática de Excel diario a appsupli',go:'g2',area:'Tech',dueno:'u3',date:'2026-12-15',orig:'2026-12-05',estado:'En curso',avance:55,dep:[],reprog:[{from:'2026-12-05',to:'2026-12-15',motivo:'Cambio de formato del archivo de Trade Marketing',by:'u7',at:'2026-11-27'}],evid:''},
+ {id:'h5',n:'Portal de autogestión: 10 reportes Power BI',go:'g2',area:'Tech',dueno:'u3',date:'2027-01-30',orig:'2027-01-30',estado:'No iniciado',avance:0,dep:['h4'],reprog:[],evid:''},
+ {id:'h6',n:'Jerarquía de Odoo disponible en appsupli',go:'g3',area:'Tech',dueno:'u7',date:'2026-11-30',orig:'2026-11-30',estado:'En curso',avance:70,dep:[],reprog:[],evid:''},
+ {id:'h7',n:'Medición y cumplimiento de objetivos (Fase 2)',go:'g3',area:'Tech',dueno:'u7',date:'2027-02-26',orig:'2027-02-26',estado:'No iniciado',avance:0,dep:['h6'],reprog:[],evid:''},
+ {id:'h8',n:'Cierre de objetivos 2027 con People',go:'g3',area:'People',dueno:'p1',date:'2027-01-29',orig:'2027-01-29',estado:'No iniciado',avance:0,dep:[],reprog:[],evid:''},
+ {id:'h9',n:'Roadmap en todo el Leadership Team',go:'g3',area:'Presidencia',dueno:'p2',date:'2027-03-31',orig:'2027-03-31',estado:'No iniciado',avance:0,dep:['h3','h7'],reprog:[],evid:''},
+ {id:'h10',n:'Supli Challenge v1 con People',go:'g3',area:'People',dueno:'p1',date:'2027-04-30',orig:'2027-04-30',estado:'En curso',avance:30,dep:['h8'],reprog:[],evid:''},
+ {id:'h11',n:'Renovación de portátiles, fase 1',go:'g3',area:'Tech',dueno:'u7',date:'2026-11-28',orig:'2026-11-28',estado:'Completado',avance:100,dep:[],reprog:[],evid:'https://supli.example/acta-portatiles'},
+ {id:'h12',n:'Operación Trade Marketing en México',go:'g4',area:'Comercial',dueno:'u6',date:'2027-06-30',orig:'2027-06-30',estado:'No iniciado',avance:0,dep:['h5'],reprog:[],evid:''},
+ {id:'h13',n:'Costos en destino en Odoo: 4 países',go:'g4',area:'Financiera',dueno:'p3',date:'2027-08-31',orig:'2027-08-31',estado:'No iniciado',avance:0,dep:[],reprog:[],evid:''},
+ {id:'h14',n:'Piloto de Supli en Perú',go:'g4',area:'Comercial',dueno:'u6',date:'2027-09-30',orig:'2027-07-31',estado:'No iniciado',avance:0,dep:['h12'],reprog:[{from:'2027-07-31',to:'2027-09-30',motivo:'Cambio de prioridad del tercer trimestre',by:'p2',at:'2026-11-20'}],evid:''},
+ {id:'h15',n:'Catálogo MKP con codificación automática',go:'g4',area:'Comercial',dueno:'u6',date:'2027-11-30',orig:'2027-11-30',estado:'No iniciado',avance:0,dep:['h13'],reprog:[],evid:''}
+];
+RH.forEach((h,i)=>h.code='H'+(i+1));
+const rhById=id=>RH.find(h=>h.id===id);
+
+const OBJS={
+ u1:[{id:'o-u1-a',n:'Ventas netas en PDV de Caucasia, con cumplimiento de la meta mensual',kpi:'Ventas netas (COP)',fuente:'SUPLI Trade Marketing / Ventas PDV',aprueba:'Gerente Comercial',peso:60,acept:'aceptado',motivo:''},
+     {id:'o-u1-b',n:'Activaciones de marca en PDV de la zona',kpi:'Activaciones ejecutadas',fuente:'SUPLI Trade Marketing / Activaciones',aprueba:'Gerente Comercial',peso:40,acept:'aceptado',motivo:''}],
+ u2:[{id:'o-u2-a',n:'Entregas promocionales a tiempo',kpi:'% entregas a tiempo',fuente:'Logística',aprueba:'Líder Trade Marketing',peso:100,acept:'pendiente',motivo:''}],
+ u3:[{id:'o-u3-a',n:'Publicar tableros BI de ventas por punto',kpi:'Tableros en producción',fuente:'SUPLI Tech Hub / BI',aprueba:'Líder Tech',peso:100,acept:'aceptado',motivo:''}],
+ u4:[{id:'o-u4-a',n:'Cubrir visitas de PDV programadas',kpi:'% visitas cubiertas',fuente:'Plan de visitas',aprueba:'Líder Trade Marketing',peso:80,acept:'rechazado',motivo:'La meta no coincide con el presupuesto de visitas aprobado'}],
+ u5:[{id:'o-u5-a',n:'Cierre contable a tiempo',kpi:'Días de cierre',fuente:'Odoo / Contabilidad',aprueba:'Líder Tech',peso:100,acept:'aceptado',motivo:''}],
+ u6:[{id:'o-u6-a',n:'Cumplimiento de planes del equipo Trade Marketing',kpi:'% planes registrados',fuente:'SUPLI Performance',aprueba:'CEO',peso:100,acept:'aceptado',motivo:''}],
+ u7:[{id:'o-u7-a',n:'Entregas de tecnología a tiempo',kpi:'% entregas a tiempo',fuente:'SUPLI Tech Hub',aprueba:'CEO',peso:70,acept:'aceptado',motivo:''},
+     {id:'o-u7-b',n:'Cierre de incidentes de soporte dentro de SLA',kpi:'% incidentes en SLA',fuente:'Mesa de ayuda',aprueba:'CEO',peso:30,acept:'aceptado',motivo:''}]
+};
+Object.entries(OBJS).forEach(([u,arr])=>arr.forEach(o=>{o.owner=u;}));
+const objById=id=>Object.values(OBJS).flat().find(o=>o.id===id);
+
+let FID=20, AID=3;
+const nf=(desc,resp,fecha='',estado='No iniciado')=>({id:'f'+(++FID),desc,resp,fecha,orig:fecha,estado,motivo:'',evid:'',reprog:[],coms:[]});
+const PLANS={
+ 'o-u1-a':{focos:[
+   {id:'f1',desc:'Cerrar 3 activaciones en PDV de Caucasia con inventario confirmado',resp:'u1',fecha:'2026-12-18',orig:'2026-12-12',estado:'En curso',motivo:'',evid:'',
+     reprog:[{from:'2026-12-12',to:'2026-12-18',motivo:'Llegada del material POP prevista para después del 15/12',by:'u1',at:'2026-12-02'}],
+     coms:[{autor:'u6',texto:'Confirmemos la fecha del POP el lunes.',at:'2026-12-02'}]},
+   {id:'f2',desc:'Alinear inventario de promoción con Logística para el ciclo de diciembre',resp:'u1',fecha:'2026-12-10',orig:'2026-12-10',estado:'Completado',motivo:'',evid:'https://supli.example/inventario-dic',reprog:[],coms:[]},
+   {id:'f3',desc:'Reunión de seguimiento de ventas por PDV con el equipo de zona',resp:'u1',fecha:'2026-12-02',orig:'2026-12-02',estado:'En curso',motivo:'',evid:'',reprog:[],coms:[]}
+  ],riesgos:'El material POP llega después del 15/12.',area:'Logística',hitos:['h4'],funciono:'',ajustes:'',cerrado:false,hist:[{at:'2026-12-01',by:'u1',t:'Registró el plan con 3 focos'},{at:'2026-12-02',by:'u6',t:'Dejó un comentario en el foco 1'}]},
+ 'o-u6-a':{focos:[nf('Revisar planes del equipo cada lunes y responder apoyos en 2 días hábiles','u6','2026-12-07','En curso')],riesgos:'',area:'',hitos:[],funciono:'',ajustes:'',cerrado:false,hist:[]}
+};
+let APOYOS=[
+ {id:'a1',oid:'o-u1-a',foco:'f1',de:'u1',para:'Logística',necesito:'Confirmar la fecha de llegada del material POP antes del 15/12.',fecha:'2026-12-12',estado:'Recibido',resp:'',hist:[{at:'2026-12-02',t:'Solicitó apoyo'}]}
+];
+const PREV={'o-u1-a':['Activar 2 puntos de venta nuevos en la zona','Reportar ventas diarias por PDV sin atraso']};
+
+const S={
+ role:'col', who:'u1', lead:'u6', page:'obj', tab:'mis', oid:null, ui:{}, errs:{}, save:'Todo guardado', hq:'', tm:null, apTab:'abiertas',
+ sel:'h6', pending:null, rmMsg:'', rview:'go', fH:'all', fA:'all', drag:null, rejId:null, log:[],
+ cfg:{
+   u1:{roadmap:'dueno',plan:true,pilot:true},
+   u2:{roadmap:'none',plan:false,pilot:false},
+   u3:{roadmap:'lectura',plan:true,pilot:true},
+   u4:{roadmap:'none',plan:false,pilot:false},
+   u5:{roadmap:'none',plan:false,pilot:false},
+   u6:{roadmap:'lider',plan:true,pilot:true},
+   u7:{roadmap:'lider',plan:true,pilot:false}
+ }
+};
+
+/* ===================== UTILIDADES ===================== */
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const val=id=>document.getElementById(id)?.value??'';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const short=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;
+const dd=iso=>new Date(iso+'T00:00:00Z');
+const diasEntre=(a,b)=>Math.round((dd(b)-dd(a))/MS);
+const fmt=iso=>{if(!iso)return '—';const [y,m,d]=iso.split('-');return `${+d} ${MES[+m-1]} ${y}`;};
+const fmtS=iso=>{const [,m,d]=iso.split('-');return `${+d} ${MES[+m-1]}`;};
+const mesLargo=iso=>{const [y,m]=iso.split('-');return MESL[+m-1]+' '+y;};
+const hora=()=>new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+const logA=t=>{S.log.unshift(hora()+' · '+t);S.log=S.log.slice(0,40);};
+const wrap2=(t,n)=>{
+  const w=t.split(' '); let a='',b='';
+  for(const x of w){
+    if((a+' '+x).trim().length<=n) a=(a+' '+x).trim();
+    else if((b+' '+x).trim().length<=n) b=(b+' '+x).trim();
+    else {b=short((b+' '+x).trim(),n); break;}
+  }
+  return [a,b].filter(Boolean);
+};
+const findF=(p,id)=>p.focos.find(f=>f.id===id);
+const isFinal=f=>['Completado','No realizado'].includes(f.estado);
+const isVenc=f=>!isFinal(f)&&!!f.fecha&&f.fecha<TODAY;
+const pEstado=p=>p.cerrado?'cer':!p.focos.length?'sin':p.focos.every(f=>f.estado==='Completado')?'ejec':'reg';
+const estadoOf=oid=>{const o=objById(oid); if(!S.cfg[o.owner].plan) return 'off'; return PLANS[oid]?pEstado(PLANS[oid]):'sin';};
+const optsResp=oid=>{const o=objById(oid);const ids=[o.owner,...team(P(o.owner).lider).map(x=>x.id)];return [...new Set(ids)];};
+const apoyosDe=oid=>APOYOS.filter(a=>a.oid===oid);
+const liderDe=uid=>P(uid)?.lider;
+const me=()=>S.role==='col'?S.who:S.lead;
+const actor=()=>me();
+const logP=(p,t)=>p.hist.unshift({at:TODAY,by:actor(),t});
+const pidNow=()=>me();
+const canReprog=pid=>S.role==='lead'&&S.cfg[pid].roadmap==='lider';
+const canOwn=(pid,h)=>h.dueno===pid&&['dueno','lider'].includes(S.cfg[pid].roadmap);
+function focoErrs(f){
+  const e=[];
+  if(f.desc.trim().length<15) e.push('Describe el qué y el cómo (mín. 15 caracteres)');
+  if(!f.fecha) e.push('Pon una fecha compromiso');
+  else if(f.fecha<MES_INI||f.fecha>MES_FIN) e.push('La fecha debe estar dentro de diciembre 2026');
+  return e;
+}
+function closeReasons(p){
+  const r=[];
+  if(!p.focos.length) r.push('Agrega al menos un foco');
+  if(!p.focos.every(isFinal)) r.push('Cada foco debe quedar Completado o No realizado');
+  if(p.funciono.trim().length<15) r.push('Escribe qué funcionó (mín. 15 caracteres)');
+  if(p.ajustes.trim().length<15) r.push('Escribe qué ajustamos (mín. 15 caracteres)');
+  return r;
+}
+function selector(role){
+  if(role==='col') return `<label class="sel">Ver como <select data-sel="who">${people.filter(x=>x.rol==='colaborador').map(x=>`<option value="${x.id}" ${x.id===S.who?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  if(role==='lead') return `<label class="sel">Líder <select data-sel="lead">${people.filter(x=>x.rol==='lider').map(x=>`<option value="${x.id}" ${x.id===S.lead?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  return '';
+}
+function touch(){
+  S.save='Guardando…'; setStatus();
+  clearTimeout(S.tm);
+  S.tm=setTimeout(()=>{S.save='Guardado automáticamente · '+hora();setStatus();},900);
+}
+function setStatus(){const el=document.getElementById('savestat'); if(el) el.textContent=S.save;}
+
+/* ===================== RENDER ===================== */
+function render(){
+  const y=window.scrollY;
+  document.querySelectorAll('[data-rb]').forEach(b=>b.classList.toggle('on',b.dataset.rb===S.role));
+  $('#sel').innerHTML=selector(S.role);
+  if(S.role==='adm'&&S.page!=='adm'&&S.page!=='dec'&&S.page!=='rm') S.page='adm';
+  if(S.role!=='adm'&&S.page==='adm') S.page='obj';
+  if(S.page==='rm'&&S.cfg[pidNow()].roadmap==='none'&&S.role!=='adm') S.page='obj';
+  navRender();
+  let body;
+  if(S.page==='dec') body=decPage();
+  else if(S.page==='adm') body=admPage();
+  else if(S.page==='rm') body=rmPage(pidNow());
+  else if(S.oid) body=planPage();
+  else body=objBody();
+  $('#main').innerHTML=body;
+  window.scrollTo(0,y);
+}
+function navRender(){
+  const rmOn=S.role==='adm'||S.cfg[pidNow()].roadmap!=='none';
+  const it=(k,ic,label)=>`<button class="mi ${S.page===k?'on':''}" data-act="page" data-page="${k}"><span class="ic">${ic}</span>${label}</button>`;
+  const soon=(ic,label)=>`<button class="mi" disabled><span class="ic">${ic}</span>${label}<span class="soon">Próx.</span></button>`;
+  const grp=t=>`<div class="mgroup">${t}</div>`;
+  let h='';
+  if(S.role!=='adm'){
+    h+=grp('Supli Performance')+it('obj','◎','Objetivos y KPIs');
+    if(rmOn) h+=it('rm','▭','Roadmap');
+    h+=soon('◇','Ejecución Planner')+soon('★','Valoración');
+    h+=grp('Supli Challenge')+soon('⚑','Retos');
+  } else {
+    h+=grp('Administración')+it('adm','⚙','Usuarios y funcionalidades')+soon('·','Áreas')+soon('·','Aplicaciones')+soon('·','Roles')+soon('·','Odoo');
+    h+=grp('Supli Performance')+it('rm','▭','Roadmap');
+  }
+  h+=grp('Prototipo')+it('dec','✎','Decisiones y reglas');
+  $('#nav').innerHTML=h;
+  const sec={obj:'Objetivos y KPIs',rm:'Roadmap',adm:'Usuarios y funcionalidades',dec:'Decisiones y reglas'}[S.page]||'';
+  $('#crumb').innerHTML=`${S.role==='adm'?'Administración':'Supli Performance'} <span>› ${sec}</span>`;
+}
+function objBody(){
+  const t=S.tab, col=S.role==='col';
+  if(t==='inicio') return objTabs()+inicioPage();
+  if(t==='top') return objTabs()+topPage();
+  if(t==='tablero'||t==='semaforo') return objTabs()+tablero();
+  if(t==='bandeja') return objTabs()+bandeja();
+  if(t==='apoyos') return objTabs()+misApoyos();
+  if(col) return colPage(S.who);
+  return objTabs()+colPage(S.lead);
+}
+function inicioPage(){
+  const col=S.role==='col', pid=col?S.who:S.lead;
+  const objs=col?OBJS[pid].filter(o=>o.acept==='aceptado'):team(pid).flatMap(m=>OBJS[m.id].filter(o=>o.acept==='aceptado'));
+  const venc=objs.reduce((s,o)=>s+(PLANS[o.id]?PLANS[o.id].focos.filter(isVenc).length:0),0);
+  const ap=col?APOYOS.filter(a=>a.de===pid&&a.estado!=='Resuelto').length:APOYOS.filter(a=>liderDe(a.de)===pid&&a.estado!=='Resuelto').length;
+  const sinPlan=objs.filter(o=>S.cfg[o.owner].plan&&!(PLANS[o.id]&&PLANS[o.id].focos.length)).length;
+  return `<h2 style="font-size:20px">Hola, ${esc(nm(pid))}</h2>
+  <div class="mut small" style="margin:4px 0 14px">${col?'Periodo: '+mesLargo(TODAY)+'. Aquí ves lo que requiere tu atención.':'Resumen de tu equipo para '+mesLargo(TODAY)+'.'}</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi"><div class="small mut">Objetivos aceptados</div><div class="big">${objs.length}</div></div>
+    <div class="kpi ${sinPlan?'warn':''}"><div class="small mut">Planes por registrar</div><div class="big">${sinPlan}</div></div>
+    <div class="kpi ${venc?'bad':''}"><div class="small mut">Focos vencidos</div><div class="big">${venc}</div></div>
+    <div class="kpi ${ap?'bad':''}"><div class="small mut">Apoyos abiertos</div><div class="big">${ap}</div></div>
+  </div>
+  <div class="card"><b>Próximo paso</b><div class="small mut" style="margin-top:6px">${sinPlan?'Registra el plan de los objetivos que aún no tienen focos. El registro cierra el día 3.':'Los planes están al día. Revisa los apoyos abiertos en Pendientes.'}</div></div>`;
+}
+function topPage(){
+  return `<div class="card" style="padding:28px;text-align:center"><b style="font-size:16px">Top Performance</b><div class="mut small" style="margin:8px auto 0;max-width:460px">El ranking de cumplimiento se publica al cierre del mes, cuando la medición de la Fase 2 esté activa. No se muestra en este prototipo.</div></div>`;
+}
+const objTabs=()=>{
+  const pend=APOYOS.filter(a=>a.estado==='Recibido'&&liderDe(a.de)===S.lead).length;
+  const L=S.role==='lead'
+    ?[['inicio','Inicio'],['mis','Mis objetivos'],['tablero','Objetivos del equipo'],['semaforo','Semáforo del equipo'],['bandeja',`Pendientes${pend?` <span class="cnt">${pend}</span>`:''}`],['top','Top Performance']]
+    :[['inicio','Inicio'],['mis','Mis objetivos'],['apoyos','Pendientes'],['top','Top Performance']];
+  return `<div class="tabs" role="tablist">${L.map(([k,v])=>`<button role="tab" data-act="tab" data-tab="${k}" class="${S.tab===k?'on':''}">${v}</button>`).join('')}</div>`;
+};
+
+/* ===================== COLABORADOR ===================== */
+function colPage(pid){
+  if(S.tab==='apoyos'&&S.role==='col') return objTabs([['mis','Mis objetivos'],['apoyos','Mis apoyos']])+misApoyos();
+  if(S.tab!=='mis'&&S.tab!=='apoyos') S.tab='mis';
+  const on=S.cfg[pid].plan;
+  const objs=OBJS[pid];
+  const total=objs.reduce((s,o)=>s+o.peso,0);
+  const rows=objs.map(o=>{
+    const p=PLANS[o.id];
+    if(o.acept!=='aceptado') return `<tr><td><div class="oname"><b>${esc(o.n)}</b></div><div class="small mut">Acepta el objetivo para registrar su plan.</div></td><td>${o.peso}%</td><td><span class="pill pend">${STATE[o.acept][0]}</span></td><td class="mut small">Disponible al aceptar</td></tr>`;
+    const e=on?(p?pEstado(p):'sin'):'off';
+    const done=p?p.focos.filter(f=>f.estado==='Completado').length:0, venc=p?p.focos.filter(isVenc).length:0, ap=apoyosDe(o.id).filter(a=>a.estado!=='Resuelto').length;
+    const btn=!on?'<span class="mut small">No habilitado</span>':`<button class="btn sm p" data-act="open" data-oid="${o.id}">${!p||!p.focos.length?'Registrar plan':p.cerrado?'Ver plan':'Abrir plan'}</button>`;
+    return `<tr class="${venc?'warnrow':''}"><td><div class="oname"><b>${esc(o.n)}</b></div><div class="small mut">KPI: ${esc(o.kpi)} · Aprueba: ${esc(o.aprueba)}</div></td>
+      <td>${o.peso}%</td>
+      <td><span class="pill ${e}">${PSL[e]}</span><div class="small mut" style="margin-top:4px">${p?done+' de '+p.focos.length+' focos completados':'Sin focos'}</div></td>
+      <td>${venc?`<span class="pill rej">${venc} vencido${venc>1?'s':''}</span>`:'<span class="mut small">Sin vencidos</span>'}${ap?`<div class="small mut">${ap} apoyo${ap>1?'s':''} abierto${ap>1?'s':''}</div>`:''}</td>
+      <td style="text-align:right">${btn}</td></tr>`;
+  }).join('');
+  const tabs=S.role==='col'?objTabs([['mis','Mis objetivos'],['apoyos','Mis apoyos']]):'';
+  return `${tabs}
+    <div class="banner ${total===100?'ok':'warn'}"><b>${total}% de ponderación asignada</b><span>${total===100?'Listo: el mes ya se puede poner en medición.':'Faltan '+(100-total)+' puntos. Tu jefe completa la ponderación.'}</span></div>
+    ${on?'':'<div class="banner info">El plan del objetivo no está activo para esta cuenta. Tu administrador lo habilita desde Administración.</div>'}
+    <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Objetivo</th><th>Peso</th><th>Plan</th><th>Atención</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="small mut">Periodo: ${mesLargo(TODAY)}. Los objetivos se congelan al inicio del mes; el cumplimiento se registra al cierre con evidencia.</div>`;
+}
+function misApoyos(){
+  const list=APOYOS.filter(a=>a.de===S.who);
+  const items=list.length?list.map(a=>apoyoCard(a,objById(a.oid),false)).join(''):'<div class="card mut">Aún no has pedido apoyo.</div>';
+  return `<h2 style="font-size:20px">Mis peticiones de apoyo</h2>
+    <div class="mut small" style="margin:4px 0 14px">Tu líder recibe cada petición y decide cómo atenderla. Aquí ves en qué estado está.</div>${items}`;
+}
+function apoyoCard(a,o,lead){
+  const f=a.foco?findF(PLANS[a.oid],a.foco):null;
+  const tl=a.hist.map(h=>`${fmt(h.at)} · ${esc(h.t)}`).join(' → ');
+  let acc='';
+  if(lead&&a.estado!=='Resuelto'){
+    acc=`<div class="factions" style="margin:10px 0 0">
+      ${a.estado==='Recibido'?`<button class="btn sm" data-act="ap-tomar" data-id="${a.id}">Tomar</button>`:''}
+      ${a.estado!=='Derivado al área'?`<button class="btn sm" data-act="ap-derivar" data-id="${a.id}">Derivar a ${esc(a.para)}</button>`:''}
+      <button class="btn sm p" data-act="ap-resolver" data-id="${a.id}">Resolver</button></div>
+      ${S.ui.apr===a.id?`<div class="inline col1"><div><label for="apr-${a.id}">Respuesta a ${esc(nm(a.de))} (mín. 15 caracteres)</label><textarea id="apr-${a.id}"></textarea><div class="fe">${S.ui.aerr||''}</div></div><div><button class="btn sm p" data-act="ap-resolver-ok" data-id="${a.id}">Enviar respuesta y resolver</button> <button class="btn sm g" data-act="cancel-ui">Cancelar</button></div></div>`:''}`;
+  }
+  if(a.resp) acc+=`<p class="small" style="margin-top:8px"><b>Respuesta:</b> ${esc(a.resp)}</p>`;
+  const cls=a.estado==='Resuelto'?'ok':a.estado==='Recibido'?'pend':'reg';
+  return `<div class="apo"><div class="t"><b>${esc(a.para)}</b><span class="pill ${cls}">${a.estado}</span><span class="small mut">· ${lead?'De '+esc(nm(a.de)):'Recibe: '+esc(nm(liderDe(a.de)))} · fecha límite ${fmt(a.fecha)}</span></div>
+    <p>${esc(a.necesito)}</p>
+    ${o?`<div class="small mut">Objetivo: ${esc(o.n)}${f?' · Foco: '+esc(short(f.desc,60)):''}</div>`:''}
+    <div class="small mut" style="margin-top:6px">${tl}</div>${acc}</div>`;
+}
+
+/* ===================== PLAN DEL OBJETIVO ===================== */
+function planPage(){
+  const o=objById(S.oid), p=PLANS[S.oid], e=pEstado(p);
+  const ro=o.owner!==me()||p.cerrado;
+  const dis=ro?'disabled':'';
+  const n=p.focos.length, done=p.focos.filter(f=>f.estado==='Completado').length, venc=p.focos.filter(isVenc).length;
+  const pct=n?Math.round(done/n*100):0;
+  const cyc=['Registro · hasta el día 3','Seguimiento · día 3 a 15','Revisión con líder · día 15','Cierre · día 5 del mes siguiente'];
+  const cycHTML=`<div class="cycle" aria-label="Ciclo del plan">${cyc.map((c,i)=>`<div class="${i===1&&!p.cerrado?'on':i===0&&p.focos.length?'done':''}">${c}</div>`).join('')}</div>`;
+  const focos=p.focos.map((f,i)=>focoHTML(f,i,ro,p,o)).join('');
+  const reasons=closeReasons(p);
+  const closeErr=S.errs.close?`<div class="fe">${S.errs.close.map(esc).join(' · ')}</div>`:'';
+  const apList=apoyosDe(S.oid).map(a=>apoyoCard(a,o,false)).join('');
+  const reopen=p.cerrado&&S.role==='lead'&&o.owner!==S.lead?`<div class="card" style="margin-top:14px"><b>Reabrir plan</b><div class="small mut">Solo el líder puede reabrir un plan cerrado. Indica el motivo.</div>
+    ${S.ui.reab?`<div class="inline col1"><div><label for="reab-m">Motivo (mín. 10 caracteres)</label><input id="reab-m"></div><div><button class="btn sm p" data-act="reab-ok">Reabrir</button> <button class="btn sm g" data-act="cancel-ui">Cancelar</button></div></div>`:`<button class="btn sm" style="margin-top:8px" data-act="reab">Reabrir plan</button>`}</div>`:'';
+  return `<div class="crumbs"><a data-act="volver">${S.role==='lead'&&o.owner!==S.lead?'Tablero del equipo':'Mis objetivos'}</a> › Plan del objetivo</div>
+  <div class="card objhead">
+    <div style="flex:1;min-width:280px">
+      <div class="small mut">${nm(o.owner)} · ${o.peso}% del mes · Aprueba: ${esc(o.aprueba)} · KPI: ${esc(o.kpi)}</div>
+      <h2>${esc(o.n)}</h2>
+      <div class="small mut">${ro?'Vista de lectura: el dueño del objetivo registra el plan. Puedes comentar cada foco.':'Registra los focos del mes. Cada foco es un compromiso con fecha y responsable.'}</div>
+      ${cycHTML}
+    </div>
+    <div class="prog">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ${e}">${PSL[e]}</span>${venc?`<span class="pill rej">${venc} vencido${venc>1?'s':''}</span>`:''}</div>
+      <div style="margin-top:10px"><b>${done} de ${n} focos completados</b></div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      <div class="small mut">El plan queda Ejecutado cuando todos sus focos están Completados.</div>
+      ${!ro?`<div class="savestat" id="savestat" style="margin:8px 0 0;text-align:left">${S.save}</div>`:''}
+    </div>
+  </div>
+
+  <div class="sec">1 · Focos del mes <small>${n} de 5 · escribe el qué y el cómo, no solo la tarea</small></div>
+  ${focos||'<div class="card mut" style="margin:0">Aún no hay focos.</div>'}
+  ${!ro?`<div class="factions" style="margin:0">
+    ${n<5?`<button class="btn sm" data-act="addfoco">+ Agregar foco</button>`:''}
+    ${!n&&PREV[S.oid]?`<button class="btn sm" data-act="copiar">Copiar focos del mes anterior</button>`:''}
+    <button class="btn sm g" data-act="revisar">Revisar plan</button>
+  </div>`:''}
+
+  <div class="sec">2 · Riesgos y apoyos <small>lo que puede frenar el plan</small></div>
+  <div class="card" style="margin:0">
+    <label for="p-riesgos">Riesgos que ves</label>
+    <textarea id="p-riesgos" data-p="riesgos" ${dis}>${esc(p.riesgos)}</textarea>
+    <div class="hint">Ej.: "El material POP llega después del 15/12, lo que retrasa el foco 1."</div>
+  </div>
+  <div class="card" style="margin:10px 0 0">
+    <b>Apoyos del objetivo</b>
+    ${apList||'<div class="small mut" style="margin-top:6px">Sin peticiones de apoyo.</div>'}
+    ${!ro?`<div class="inline" style="margin:12px 0 0">
+      <div><label for="ap-para">Área que apoya</label><select id="ap-para">${AREA_SUP.map(a=>`<option>${a}</option>`).join('')}</select></div>
+      <div><label for="ap-nec">Qué necesitas</label><input id="ap-nec" placeholder="Ej.: confirmar fecha de llegada del material POP"></div>
+      <div><label for="ap-fl">Fecha límite</label><input id="ap-fl" type="date" min="${TODAY}"></div>
+      <div><label for="ap-foco">Foco relacionado</label><select id="ap-foco"><option value="">Ninguno</option>${p.focos.map((f,i)=>`<option value="${f.id}">Foco ${i+1}</option>`).join('')}</select></div>
+      <div style="grid-column:span 2"><button class="btn sm p" data-act="ap-ok">Pedir apoyo</button> <span class="small mut">Lo recibe ${esc(nm(liderDe(o.owner)))}, líder de quien solicita, que decide cómo atenderlo.</span></div>
+      <div class="fe" style="grid-column:1/-1">${S.ui.aerr||''}</div></div>`:''}
+  </div>
+
+  <div class="sec">3 · Hitos del roadmap relacionados <small>opcional · muestra los de tu área y los que ya elegiste</small></div>
+  <div class="card" style="margin:0">
+    ${!ro?`<label for="hq">Buscar hito</label><input id="hq" data-hq value="${esc(S.hq)}" placeholder="Escribe parte del nombre o el código">`:''}
+    <div class="chips" id="hlist">${hitoChips(p,ro)}</div>
+  </div>
+
+  <div class="sec">4 · Cierre del mes <small>obligatorio para cerrar el plan</small></div>
+  <div class="card" style="margin:0">
+    <label for="p-fun">¿Qué funcionó?</label>
+    <textarea id="p-fun" data-p="funciono" ${dis}>${esc(p.funciono)}</textarea>
+    <div style="margin-top:10px"><label for="p-aj">¿Qué ajustamos?</label>
+    <textarea id="p-aj" data-p="ajustes" ${dis}>${esc(p.ajustes)}</textarea></div>
+    ${!ro?`<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn p" data-act="cerrar" ${reasons.length?'disabled':''}>Cerrar plan del mes</button>
+      ${reasons.length?`<span class="small mut">Falta: ${reasons.map(esc).join('; ')}.</span>`:'<span class="small mut">Listo para cerrar.</span>'}
+      ${closeErr}</div>`:''}
+  </div>
+  ${reopen}
+
+  <div class="sec">Historial</div>
+  <div class="card hist" style="margin:0">${p.hist.slice(0,8).map(h=>`<div>${fmt(h.at)} · <b>${esc(nm(h.by))}</b> · ${esc(h.t)}</div>`).join('')||'<div class="mut">Sin movimientos.</div>'}</div>`;
+}
+function hitoChips(p,ro){
+  const q=S.hq.toLowerCase();
+  const list=RH.filter(h=>{
+    if(p.hitos.includes(h.id)) return true;
+    if(q) return (h.code+' '+h.n).toLowerCase().includes(q);
+    return h.area==='Comercial';
+  });
+  if(!list.length) return '<span class="small mut">Sin coincidencias.</span>';
+  return list.map(h=>`<button class="chip" data-act="hito" data-id="${h.id}" aria-pressed="${p.hitos.includes(h.id)}" ${ro?'disabled':''}><b>${h.code}</b> ${esc(short(h.n,40))} · ${fmt(h.date)}</button>`).join('');
+}
+function focoHTML(f,i,ro,p,o){
+  const errs=S.errs[f.id]?`<div class="fe">${S.errs[f.id].map(esc).join(' · ')}</div>`:'';
+  const dis=ro?'disabled':'';
+  const venc=isVenc(f);
+  const coms=f.coms.map(c=>`<div class="com"><small>${esc(nm(c.autor))} · ${fmt(c.at)}</small>${esc(c.texto)}</div>`).join('');
+  const rp=f.reprog.length?`<div class="reprog">Fecha original ${fmt(f.orig)} · reprogramado ${f.reprog.length} vez · último motivo: ${esc(f.reprog[f.reprog.length-1].motivo)}</div>`:'';
+  const nota=f.estado==='No realizado'&&f.motivo?`<div class="reprog">Motivo: ${esc(f.motivo)}</div>`:'';
+  const opts=optsResp(o.id).map(u=>`<option value="${u}" ${u===f.resp?'selected':''}>${esc(nm(u))}</option>`).join('');
+  const ui=S.ui;
+  const rpForm=ui.rp===f.id&&!ro?`<div class="inline"><div><label for="rp-${f.id}">Nueva fecha (dentro de diciembre)</label><input id="rp-${f.id}" type="date" min="${MES_INI}" max="${MES_FIN}"></div><div><label for="rpm-${f.id}">Motivo (mín. 10 caracteres)</label><input id="rpm-${f.id}" placeholder="Ej.: dependencia de un tercero"></div><div><button class="btn sm p" data-act="rp-ok" data-id="${f.id}">Confirmar</button> <button class="btn sm g" data-act="cancel-ui">Cancelar</button></div>${ui.rerr?`<div class="msg">${esc(ui.rerr)}</div>`:''}</div>`:'';
+  const nrForm=ui.nr===f.id&&!ro?`<div class="inline"><div style="grid-column:1/-1"><b>Marcar como No realizado</b><div class="small mut">Explica por qué no se cumplió. El motivo es obligatorio.</div></div><div style="grid-column:1/-1"><label for="nrm-${f.id}">Motivo (mín. 10 caracteres)</label><input id="nrm-${f.id}"></div><div style="grid-column:1/-1"><button class="btn sm p" data-act="nr-ok" data-id="${f.id}">Confirmar No realizado</button> <button class="btn sm g" data-act="cancel-ui">Cancelar</button>${ui.nerr?`<div class="msg">${esc(ui.nerr)}</div>`:''}</div></div>`:'';
+  const cmForm=ui.cm===f.id?`<div class="inline col1"><div><label for="cm-${f.id}">Comentario sobre este foco</label><textarea id="cm-${f.id}"></textarea></div><div><button class="btn sm p" data-act="cm-ok" data-id="${f.id}">Comentar</button> <button class="btn sm g" data-act="cancel-ui">Cancelar</button></div></div>`:'';
+  const acciones=!ro?`<div class="factions"><button class="btn sm" data-act="rp" data-id="${f.id}">Reprogramar fecha</button><button class="btn sm g" data-act="cm" data-id="${f.id}">Comentar${f.coms.length?' ('+f.coms.length+')':''}</button>${p.focos.length>1?`<button class="btn sm g" data-act="rmfoco" data-id="${f.id}">Quitar foco</button>`:''}</div>`
+    :`<div class="factions"><button class="btn sm g" data-act="cm" data-id="${f.id}">Comentar${f.coms.length?' ('+f.coms.length+')':''}</button></div>`;
+  return `<article class="foco ${venc?'fvenc':''} ${f.estado==='Completado'?'fdone':''}" aria-label="Foco ${i+1}">
+    <div class="fhead"><div class="fnum">${i+1}</div>
+      <div><textarea data-f="desc" data-id="${f.id}" rows="2" ${dis} placeholder="Ej.: Cerrar 3 activaciones en PDV con inventario confirmado">${esc(f.desc)}</textarea>
+      ${errs}<div class="hint">Evita "mejorar ventas". Di qué se logra y cómo lo medirás.</div></div>
+    </div>
+    <div class="fgrid">
+      <div><label for="fr-${f.id}">Responsable</label><select id="fr-${f.id}" data-f="resp" data-id="${f.id}" ${dis}>${opts}</select></div>
+      <div><label for="ff-${f.id}">Fecha compromiso</label><input id="ff-${f.id}" type="date" data-f="fecha" data-id="${f.id}" min="${MES_INI}" max="${MES_FIN}" value="${f.fecha}" ${dis}>${venc?'<div class="fe">Vencido</div>':''}</div>
+      <div><label for="fe-${f.id}">Estado</label><select id="fe-${f.id}" data-f="estado" data-id="${f.id}" ${dis}>${FE.map(s=>`<option ${s===f.estado?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div><label for="fv-${f.id}">Evidencia (enlace)</label><input id="fv-${f.id}" data-f="evid" data-id="${f.id}" value="${esc(f.evid)}" placeholder="https://" ${dis}></div>
+    </div>
+    ${rp}${nota}
+    ${acciones}
+    ${rpForm}${nrForm}${cmForm}
+    ${coms?`<div class="coms">${coms}</div>`:''}
+  </article>`;
+}
+
+/* ===================== LÍDER ===================== */
+function ledPage(){
+  if(S.tab==='bandeja') return objTabs(tabsLead())+bandeja();
+  if(S.tab==='mis') return objTabs(tabsLead())+colPage(S.lead);
+  S.tab='tablero';
+  return objTabs(tabsLead())+tablero();
+}
+function tabsLead(){
+  const pend=APOYOS.filter(a=>a.estado==='Recibido'&&liderDe(a.de)===S.lead).length;
+  return [['tablero','Tablero del equipo'],['bandeja',`Bandeja de apoyos${pend?` <span class="cnt">${pend}</span>`:''}`],['mis','Mis objetivos']];
+}
+function tablero(){
+  const rows=[];
+  team(S.lead).forEach(m=>OBJS[m.id].filter(o=>o.acept==='aceptado').forEach(o=>{
+    const p=PLANS[o.id], e=S.cfg[m.id].plan?(p?pEstado(p):'sin'):'off';
+    rows.push({m,o,p,e,venc:p?p.focos.filter(isVenc).length:0,ap:apoyosDe(o.id).filter(a=>a.estado!=='Resuelto').length,n:p?p.focos.length:0,done:p?p.focos.filter(f=>f.estado==='Completado').length:0});
+  }));
+  const sinPlan=rows.filter(r=>r.e==='sin').length, conVenc=rows.filter(r=>r.venc).length;
+  const apRec=APOYOS.filter(a=>a.estado==='Recibido'&&liderDe(a.de)===S.lead).length;
+  const body=rows.map(r=>`<tr class="${r.venc?'warnrow':''}"><td><b>${esc(r.m.name)}</b><div class="small mut">${esc(r.o.n)}</div></td>
+    <td><span class="pill ${r.e}">${PSL[r.e]}</span></td>
+    <td>${r.done} de ${r.n}</td>
+    <td>${r.venc?`<span class="pill rej">${r.venc}</span>`:'<span class="mut">0</span>'}</td>
+    <td>${r.ap||'<span class="mut">0</span>'}</td>
+    <td style="text-align:right"><button class="btn sm" data-act="open" data-oid="${r.o.id}">${r.p?'Revisar plan':'Ver objetivo'}</button></td></tr>`).join('');
+  return `<h2 style="font-size:20px">Tablero del equipo · diciembre</h2>
+  <div class="mut small" style="margin:4px 0 14px">Revisa dónde se necesita tu atención antes del día 15, sin abrir cada plan.</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi"><div class="small mut">Planes sin registrar</div><div class="big">${sinPlan}</div></div>
+    <div class="kpi ${conVenc?'bad':''}"><div class="small mut">Planes con focos vencidos</div><div class="big">${conVenc}</div></div>
+    <div class="kpi ${apRec?'bad':''}"><div class="small mut">Apoyos sin atender</div><div class="big">${apRec}</div></div>
+    <div class="kpi"><div class="small mut">Objetivos aceptados</div><div class="big">${rows.length}</div></div>
+  </div>
+  <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Persona y objetivo</th><th>Plan</th><th>Focos completados</th><th>Vencidos</th><th>Apoyos abiertos</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function bandeja(){
+  const list=APOYOS.filter(a=>liderDe(a.de)===S.lead);
+  const filt=S.apTab==='todas'?list:list.filter(a=>a.estado!=='Resuelto');
+  const tabs=`<div class="seg" style="margin-bottom:12px"><button data-act="aptab" data-v="abiertas" class="${S.apTab==='abiertas'?'on':''}">Abiertas</button><button data-act="aptab" data-v="todas" class="${S.apTab==='todas'?'on':''}">Todas</button></div>`;
+  const items=filt.length?filt.map(a=>apoyoCard(a,objById(a.oid),true)).join(''):'<div class="card mut">Sin peticiones abiertas.</div>';
+  return `<h2 style="font-size:20px">Bandeja de apoyos</h2>
+  <div class="mut small" style="margin:4px 0 12px">Llegan aquí las peticiones de tu equipo. Puedes tomarlas, derivarlas al área que apoya o resolverlas.</div>
+  ${tabs}${items}`;
+}
+
+/* ===================== ROADMAP ESTRATÉGICO ===================== */
+const RW=1180, LABW=300, TLX=LABW+20, TLW=RW-TLX-20;
+const T0=dd('2026-11-01'), END=dd('2028-01-01'), SPAN=(END-T0)/MS;
+const xOf=iso=>TLX+((dd(iso)-T0)/MS)/SPAN*TLW;
+const isoOf=x=>new Date(T0.getTime()+Math.round(((x-TLX)/TLW)*SPAN)*MS).toISOString().slice(0,10);
+function semaf(h){
+  if(h.estado==='Completado') return 'morado';
+  if(h.estado==='Cancelado') return 'gris';
+  const d=diasEntre(TODAY,h.date);
+  if(d<0) return 'rojo';
+  if(d<=7||h.reprog.length) return 'amarillo';
+  return 'verde';
+}
+function descendientes(id,seen=new Set()){
+  RH.filter(x=>x.dep.includes(id)).forEach(x=>{if(!seen.has(x.id)){seen.add(x.id);descendientes(x.id,seen);}});
+  return seen;
+}
+function ancestros(id,seen=new Set()){
+  rhById(id).dep.forEach(d=>{if(!seen.has(d)){seen.add(d);ancestros(d,seen);}});
+  return seen;
+}
+function avanceGrupo(items){return items.length?Math.round(items.reduce((s,h)=>s+h.avance,0)/items.length):0;}
+function groupsFor(hs){
+  if(S.rview==='go') return GOS.map(g=>({key:g.id,label:g.n,badge:g.h+' · '+g.dir,items:hs.filter(h=>h.go===g.id)})).filter(g=>g.items.length);
+  return AREAS.map(a=>({key:a,label:a,badge:'Dirección / área',items:hs.filter(h=>h.area===a)})).filter(g=>g.items.length);
+}
+function mapSVG(groups,canEd){
+  const HEAD=54; let y=HEAD;
+  groups.forEach(g=>{
+    const items=[...g.items].sort((a,b)=>a.date.localeCompare(b.date));
+    const lastX=[];
+    items.forEach(h=>{
+      const x=xOf(h.date);
+      let li=lastX.findIndex(lx=>x-lx>=46);
+      if(li<0){li=lastX.length; lastX.push(x);} else lastX[li]=x;
+      h.px=x; h.lane=li;
+    });
+    g.lanes=Math.max(1,lastX.length);
+    g.y=y;
+    g.h=Math.max(118,(g.lanes-1)*52+88);
+    items.forEach(h=>{h.py=y+46+h.lane*52;});
+    y+=g.h;
+  });
+  const H=y+8;
+  const months=[];
+  for(let i=0;i<14;i++){
+    const tm=2026*12+10+i, yy=Math.floor(tm/12), mm=tm%12;
+    months.push({x:xOf(`${yy}-${String(mm+1).padStart(2,'0')}-01`),label:MES[mm]});
+  }
+  const quarters=[{l:'T4 2026',a:0,b:1},{l:'T1 2027',a:2,b:4},{l:'T2 2027',a:5,b:7},{l:'T3 2027',a:8,b:10},{l:'T4 2027',a:11,b:13}];
+  let svg=`<svg id="tl" viewBox="0 0 ${RW} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa estratégico del roadmap">
+    <defs>
+      <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a78bfa"/></marker>
+      <marker id="arrR" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#ef4444"/></marker>
+    </defs>
+    <rect x="0" y="0" width="${RW}" height="${H}" fill="#fff"/>`;
+  quarters.forEach((q,qi)=>{
+    const x1=months[q.a].x, x2=q.b+1<months.length?months[q.b+1].x:TLX+TLW;
+    svg+=`<rect x="${x1}" y="0" width="${x2-x1}" height="24" fill="${qi%2?'#f3f1fb':'#e6e1f8'}"/>
+      <text x="${(x1+x2)/2}" y="16" text-anchor="middle" font-size="11" font-weight="700" fill="#5b3fd9">${q.l}</text>`;
+  });
+  months.forEach((m,i)=>{
+    const x2=i<months.length-1?months[i+1].x:TLX+TLW;
+    svg+=`<text x="${(m.x+x2)/2}" y="41" text-anchor="middle" font-size="11" fill="#6b6880">${m.label}</text>
+      <line x1="${m.x}" x2="${m.x}" y1="24" y2="${H}" stroke="#efedf6"/>`;
+  });
+  svg+=`<line x1="0" x2="${RW}" y1="${HEAD}" y2="${HEAD}" stroke="#ebe9f3"/>`;
+  groups.forEach((g,gi)=>{
+    const av=avanceGrupo(g.items), done=g.items.filter(h=>h.estado==='Completado').length, risk=g.items.filter(h=>['amarillo','rojo'].includes(semaf(h))).length;
+    const ln=wrap2(g.label,40);
+    const bw=g.badge.length*6.4+16;
+    svg+=`<rect x="0" y="${g.y}" width="${RW}" height="${g.h}" fill="${gi%2?'#ffffff':'#fbfaff'}"/>
+      <rect x="12" y="${g.y+8}" width="${LABW-14}" height="${g.h-16}" rx="12" fill="#f7f6fc" stroke="#ebe9f3"/>
+      <rect x="24" y="${g.y+18}" width="${bw}" height="18" rx="9" fill="#ece7fd"/>
+      <text x="32" y="${g.y+31}" font-size="11" font-weight="600" fill="#5b3fd9">${esc(g.badge)}</text>`;
+    ln.forEach((t,i)=>{svg+=`<text x="24" y="${g.y+54+i*17}" font-size="13" font-weight="700" fill="#1c1a2e">${esc(t)}</text>`;});
+    const by=g.y+g.h-42;
+    svg+=`<rect x="24" y="${by}" width="256" height="6" rx="3" fill="#e4e0f3"/>
+      <rect x="24" y="${by}" width="${2.56*av}" height="6" rx="3" fill="#8b5cf6"/>
+      <text x="24" y="${by+20}" font-size="11" fill="#6b6880">Avance ${av}% · ${done} de ${g.items.length} completados${risk?' · '+risk+' en riesgo':''}</text>`;
+  });
+  const visibles=new Set(groups.flatMap(g=>g.items.map(h=>h.id)));
+  groups.forEach(g=>g.items.forEach(h=>{
+    h.dep.forEach(pid=>{
+      if(!visibles.has(pid)) return;
+      const p=rhById(pid);
+      const x1=p.px+10, y1=p.py, x2=h.px-10, y2=h.py, mx=(x1+x2)/2;
+      const bloq=semaf(p)==='rojo'&&h.estado!=='Completado';
+      svg+=`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${bloq?'#ef4444':'#b9a8f7'}" stroke-width="${bloq?2:1.6}" ${bloq?'stroke-dasharray="6 4"':''} marker-end="url(#${bloq?'arrR':'arr'})"/>`;
+    });
+  }));
+  const tx=xOf(TODAY);
+  svg+=`<line x1="${tx}" x2="${tx}" y1="26" y2="${H}" stroke="#ef4444" stroke-dasharray="4 4" stroke-width="1.4"/>
+    <rect x="${tx-20}" y="27" width="40" height="15" rx="7.5" fill="#ef4444"/><text x="${tx}" y="38" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Hoy</text>`;
+  groups.forEach(g=>g.items.forEach(h=>{
+    const sm=semaf(h), sel=S.sel===h.id, ed=canEd(h);
+    svg+=`<g class="ms" data-h="${h.id}" data-x="${h.px}" data-y="${h.py}" data-edit="${ed?1:0}" transform="translate(${h.px},${h.py})" style="cursor:${ed?'grab':'pointer'}">
+      <title>${esc(h.code+' · '+h.n+' · '+SEML[sm]+' · '+fmt(h.date))}</title>
+      <rect x="-9" y="-9" width="18" height="18" transform="rotate(45)" fill="${SEM[sm]}" stroke="${sel?'#1c1a2e':'#fff'}" stroke-width="${sel?3:2}"/>
+      <text x="0" y="-17" text-anchor="middle" font-size="12" font-weight="700" fill="#1c1a2e">${h.code}</text>
+      <text x="0" y="25" text-anchor="middle" font-size="10.5" fill="#6b6880">${fmtS(h.date)}${h.reprog.length?' ↻':''}</text>
+    </g>`;
+  }));
+  return svg+'</svg>';
+}
+function chipH(h){
+  return `<button class="hchip" data-act="sel" data-h="${h.id}" style="border-left-color:${SEM[semaf(h)]}"><b>${h.code}</b><span>${esc(short(h.n,30))}</span></button>`;
+}
+function detailHTML(pid,canEd){
+  const sel=rhById(S.sel);
+  if(!sel) return '<div class="card mut">Selecciona un hito en el mapa.</div>';
+  const own=canOwn(pid,sel), sm=semaf(sel);
+  const ups=[...ancestros(sel.id)].map(rhById), downs=[...descendientes(sel.id)].map(rhById);
+  const pend=S.pending&&S.pending.id===sel.id?S.pending:null;
+  const form=canEd(sel)?`<div class="sec">Reprogramar</div>
+    <div class="small mut" style="margin-bottom:8px">Arrastra el hito en el mapa o elige aquí la nueva fecha. El motivo es obligatorio en ambos casos y queda en la trazabilidad.</div>
+    <div class="row"><div style="flex:1;min-width:150px"><label for="rp-fecha">Nueva fecha compromiso</label><input type="date" id="rp-fecha" value="${pend?pend.to:sel.date}"></div>
+      <div style="flex:2;min-width:220px"><label for="rp-motivo">Motivo (obligatorio)</label><input id="rp-motivo" placeholder="Ej.: dependencia de Odoo, cambio de prioridad"></div></div>
+    <div class="row" style="margin-top:8px"><button class="btn p sm" data-act="rmcommit">Confirmar reprogramación</button>${pend?'<button class="btn sm" data-act="rmcancel">Descartar</button>':''}<span class="err">${esc(S.rmMsg)}</span></div>`
+    :'';
+  const ownCtl=own?`<div class="row" style="margin-top:12px"><div style="flex:1"><label for="h-est">Estado</label><select id="h-est" data-hest="${sel.id}">${HE.map(s=>`<option ${s===sel.estado?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div style="flex:1"><label for="h-av">Avance (%)</label><input id="h-av" type="number" min="0" max="100" data-havance="${sel.id}" value="${sel.avance}"></div></div>
+      <div style="margin-top:8px"><label for="h-ev">Evidencia (enlace)</label><input id="h-ev" data-hevid="${sel.id}" value="${esc(sel.evid)}" placeholder="https://"></div>`:'';
+  return `<div class="card det">
+    <div class="small mut">${esc(goOf(sel.go).n)}</div>
+    <h3>${sel.code} · ${esc(sel.n)}</h3>
+    <span class="pill" style="background:${SEM[sm]}22;color:${sm==='gris'?'#555':SEM[sm]};font-weight:700">${SEML[sm]}</span>
+    <div class="kv">
+      <div>Dirección / área</div><div>${sel.area}</div>
+      <div>Dueño</div><div>${esc(nm(sel.dueno))}</div>
+      <div>Fecha compromiso</div><div><b>${fmt(sel.date)}</b> ${sel.date!==sel.orig?`<span class="mut small">· original: ${fmt(sel.orig)}</span>`:''}</div>
+      <div>Avance</div><div><div style="height:8px;background:#e7e4f3;border-radius:8px;max-width:240px"><i style="display:block;height:100%;width:${sel.avance}%;background:var(--acc);border-radius:8px"></i></div><span class="small mut">${sel.avance}%</span></div>
+      <div>Evidencia</div><div>${sel.evid?`<a href="${esc(sel.evid)}" style="color:var(--acc-d)">${esc(sel.evid)}</a>`:'<span class="mut">Sin evidencia</span>'}</div>
+    </div>
+    <div class="sec">Dependencias</div>
+    <div class="small mut" style="margin-bottom:6px">Antes de este hito</div>
+    <div class="chain">${ups.length?ups.map(chipH).join('<span class="arrow">→</span>'):'<span class="mut small">Ninguno: puede arrancar sin esperar a otro hito.</span>'}</div>
+    <div class="small mut" style="margin:10px 0 6px">Después de este hito · ${downs.length} hito${downs.length===1?'':'s'} dependen de él</div>
+    <div class="chain">${downs.length?downs.map(chipH).join(''):'<span class="mut small">Ninguno.</span>'}</div>
+    ${ownCtl}
+    ${form}
+    <div class="sec">Trazabilidad de fechas</div>
+    ${sel.reprog.length?`<table class="tbl"><tr><th>Fecha del cambio</th><th>De</th><th>A</th><th>Motivo</th><th>Quién</th></tr>${sel.reprog.map(r=>`<tr><td>${fmt(r.at)}</td><td>${fmt(r.from)}</td><td>${fmt(r.to)}</td><td>${esc(r.motivo)}</td><td>${esc(nm(r.by))}</td></tr>`).join('')}</table>`:'<div class="mut small">Sin reprogramaciones. La fecha original se mantiene.</div>'}
+  </div>`;
+}
+function rmPage(pid){
+  const area=P(pid)?.area;
+  const canEd=h=>canReprog(pid)&&h.area===area;
+  const hs=RH.filter(h=>(S.fH==='all'||goOf(h.go).h===S.fH)&&(S.fA==='all'||h.area===S.fA));
+  const total=RH.length;
+  const avance=avanceGrupo(RH);
+  const enTiempo=RH.filter(h=>['verde','morado'].includes(semaf(h))).length;
+  const warn=RH.filter(h=>semaf(h)==='amarillo').length;
+  const rojos=RH.filter(h=>semaf(h)==='rojo');
+  const reprog=RH.filter(h=>h.reprog.length).length;
+  const prox=RH.filter(h=>!['Completado','Cancelado'].includes(h.estado)&&diasEntre(TODAY,h.date)>=0).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const kpis=`<div class="kpis">
+    <div class="kpi"><div class="small mut">Avance medio</div><div class="big">${avance}%</div></div>
+    <div class="kpi good"><div class="small mut">En tiempo</div><div class="big">${Math.round(enTiempo/total*100)}%</div></div>
+    <div class="kpi warn"><div class="small mut">En riesgo</div><div class="big">${warn}</div></div>
+    <div class="kpi bad"><div class="small mut">Vencidos</div><div class="big">${rojos.length}</div></div>
+    <div class="kpi"><div class="small mut">Reprogramados</div><div class="big">${reprog}</div></div>
+    <div class="kpi"><div class="small mut">Próximo vencimiento</div><div class="big" style="font-size:17px">${prox?prox.code+' · '+fmt(prox.date):'—'}</div></div></div>`;
+  let insight='';
+  if(rojos.length){
+    const bl=new Set(); rojos.forEach(r=>descendientes(r.id).forEach(x=>bl.add(x)));
+    const afect=[...new Set([...bl].map(id=>goOf(rhById(id).go).n))];
+    insight=`<div class="insight"><div class="ic">!</div><div>
+      <b>${rojos.map(r=>r.code).join(', ')} ${rojos.length>1?'vencidos':'vencido'}: bloquea ${bl.size} hito${bl.size===1?'':'s'} posterior${bl.size===1?'':'es'}.</b>
+      <div class="small" style="margin-top:4px;color:#4b1d2a">${[...bl].map(id=>rhById(id).code).join(', ')} dependen de la cadena detenida. Afecta a: ${afect.map(esc).join('; ')}.</div></div></div>`;
+  }
+  const groups=groupsFor(hs);
+  const toolbar=`<div class="toolbar">
+    <div class="seg" role="group" aria-label="Agrupar"><button data-act="rview" data-v="go" class="${S.rview==='go'?'on':''}">Por gran objetivo</button><button data-act="rview" data-v="area" class="${S.rview==='area'?'on':''}">Por dirección y área</button></div>
+    <label class="sel">Horizonte <select data-sel="fH"><option value="all">Todos</option>${['Corto','Mediano','Largo'].map(x=>`<option ${S.fH===x?'selected':''}>${x}</option>`).join('')}</select></label>
+    <label class="sel">Dirección <select data-sel="fA"><option value="all">Todas</option>${AREAS.map(x=>`<option ${S.fA===x?'selected':''}>${x}</option>`).join('')}</select></label>
+    <span class="small mut" style="margin-left:auto">Horizonte de hitos: ${mesLargo('2026-12-01')} a ${mesLargo('2027-12-01')}</span></div>`;
+  const legend=`<div class="legend">
+      <span><i class="dotc" style="background:${SEM.verde}"></i>En tiempo</span>
+      <span><i class="dotc" style="background:${SEM.amarillo}"></i>En riesgo: vence en 7 días o fue reprogramado</span>
+      <span><i class="dotc" style="background:${SEM.rojo}"></i>Vencido</span>
+      <span><i class="dotc" style="background:${SEM.morado}"></i>Completado</span>
+      <span><i class="dotc" style="background:${SEM.gris}"></i>Cancelado</span>
+      <span><i class="lines"></i>Dependencia</span>
+      <span><i class="lines red"></i>Bloqueada por un hito vencido</span>
+      ${canReprog(pid)?'<span>Arrastra un hito para reprogramarlo</span>':''}</div>`;
+  const risks=RH.filter(h=>['rojo','amarillo'].includes(semaf(h))).sort((a,b)=>(semaf(a)==='rojo'?0:1)-(semaf(b)==='rojo'?0:1)).map(h=>{
+    const sm=semaf(h), por=sm==='rojo'?`Venció el ${fmt(h.date)}`:h.reprog.length?`Reprogramado; nueva fecha ${fmt(h.date)}`:`Vence el ${fmt(h.date)}`;
+    const bl=[...descendientes(h.id)].map(id=>rhById(id).code);
+    return `<div class="risk"><button data-act="sel" data-h="${h.id}"><span style="display:flex;gap:8px;align-items:center"><i class="dotc" style="background:${SEM[sm]}"></i><b>${h.code} · ${esc(short(h.n,44))}</b></span>
+      <span class="small mut" style="display:block;margin-top:4px">${por}</span>
+      ${bl.length?`<span class="small" style="display:block;margin-top:4px;color:#9f1239">Bloquea: ${bl.join(', ')}</span>`:''}</button></div>`;
+  }).join('')||'<div class="mut small">Sin hitos en riesgo.</div>';
+  return `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <div><h1 style="font-size:22px">Roadmap estratégico <span class="pill" style="background:#f1edff;color:#5b3fd9;margin-left:6px">Supli 2026–2027</span></h1>
+      <div class="mut small" style="margin-top:4px">Cómo avanza cada gran objetivo, qué hitos lo sostienen y qué se detiene si uno se atrasa.</div></div></div>
+    <div style="margin-top:16px">${kpis}${insight}
+      <div class="card" style="padding:14px">${toolbar}
+        <div class="tlwrap" id="tlwrap">${mapSVG(groups,canEd)}</div>
+        ${legend}
+      </div>
+    </div>
+    <div class="grid2">
+      <div>${detailHTML(pid,canEd)}</div>
+      <div class="card"><h2 style="margin-bottom:6px;font-size:16px">Riesgos y bloqueos</h2>${risks}</div>
+    </div>`;
+}
+
+/* ===================== ADMINISTRACIÓN ===================== */
+function admPage(){
+  const vals=Object.values(S.cfg);
+  const rows=people.map(p=>{const x=S.cfg[p.id];return `<tr>
+    <td><b>${esc(p.name)}</b><div class="mut small">${esc(p.cargo)}</div></td><td>${esc(p.area)}</td>
+    <td><span class="pill">${p.rol==='lider'?'Líder':'Colaborador'}</span></td>
+    <td><select data-id="${p.id}" data-k="roadmap" aria-label="Roadmap de ${esc(p.name)}">${Object.entries(RL).map(([k,v])=>`<option value="${k}" ${x.roadmap===k?'selected':''}>${v}</option>`).join('')}</select></td>
+    <td><label class="sw" aria-label="Plan del objetivo de ${esc(p.name)}"><input type="checkbox" data-id="${p.id}" data-k="plan" ${x.plan?'checked':''}><span></span></label></td>
+    <td><label class="sw" aria-label="Piloto de ${esc(p.name)}"><input type="checkbox" data-id="${p.id}" data-k="pilot" ${x.pilot?'checked':''}><span></span></label></td></tr>`}).join('');
+  return `<h2 style="font-size:20px">Funcionalidades por colaborador</h2>
+    <div class="mut small" style="margin:4px 0 14px">Administración → Usuarios → Funcionalidades · Supli Performance. Activa cada funcionalidad por persona; el piloto es un grupo reducido.</div>
+    <div class="strip"><span class="pill">Roadmap activo: ${vals.filter(x=>x.roadmap!=='none').length}</span><span class="pill">Plan del objetivo activo: ${vals.filter(x=>x.plan).length}</span><span class="pill">Grupo piloto: ${vals.filter(x=>x.pilot).length}</span></div>
+    <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Colaborador</th><th>Área</th><th>Tipo</th><th>Roadmap (nivel)</th><th>Plan del objetivo</th><th>Piloto</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row" style="margin-bottom:14px"><button class="btn p" data-act="pilot">Aplicar configuración piloto</button></div>
+    <div class="grid2" style="margin-top:0">
+      <div class="card"><h2 style="margin-bottom:10px;font-size:16px">Qué habilita cada configuración</h2>
+        <table class="tbl">
+          <tr><th>Configuración</th><th>Permite</th></tr>
+          <tr><td><b>Roadmap · Líder</b></td><td>Ve el roadmap de su área, reprograma hitos con fecha nueva y motivo, y comenta planes de su equipo.</td></tr>
+          <tr><td><b>Roadmap · Dueño de hito</b></td><td>Actualiza estado, avance y evidencia de sus hitos.</td></tr>
+          <tr><td><b>Roadmap · Solo lectura</b></td><td>Consulta el mapa completo.</td></tr>
+          <tr><td><b>Plan del objetivo · Activo</b></td><td>Muestra el plan en cada objetivo aceptado: registrar, reprogramar focos, pedir apoyo y cerrar.</td></tr>
+          <tr><td><b>Plan del objetivo · Inactivo</b></td><td>La columna Plan del objetivo muestra "No habilitado".</td></tr>
+        </table></div>
+      <div class="card"><h2 style="margin-bottom:10px;font-size:16px">Bitácora de cambios</h2><div class="hist">${S.log.length?S.log.map(l=>`<div>${esc(l)}</div>`).join(''):'<div>Sin cambios en esta sesión.</div>'}</div></div>
+    </div>`;
+}
+
+/* ===================== DECISIONES ===================== */
+function decPage(){
+  return `<h2 style="font-size:20px">Decisiones y reglas del plan</h2>
+  <div class="mut small" style="margin:4px 0 14px">Lo decidido ya está aplicado en el prototipo. Lo propuesto necesita confirmación de People antes de desarrollo.</div>
+  <div class="card dec"><h3>Decididas</h3><ul>
+    <li><span class="tag c">Decidida</span>Un foco se puede reprogramar. Se conserva la fecha original, cada cambio pide motivo y queda en el historial.</li>
+    <li><span class="tag c">Decidida</span>El plan se considera Ejecutado cuando todos sus focos están Completados.</li>
+    <li><span class="tag c">Decidida</span>Una petición de ayuda la recibe el líder de quien la solicita.</li>
+    <li><span class="tag c">Decidida</span>El plan es por objetivo del mes, no por persona.</li>
+    <li><span class="tag c">Decidida</span>La administración activa cada funcionalidad por colaborador, para un piloto con grupo reducido.</li>
+    <li><span class="tag c">Decidida</span>El líder ve todo lo que está por debajo de él en la jerarquía.</li>
+  </ul></div>
+  <div class="card dec"><h3>Propuestas por confirmar</h3><ul>
+    <li><span class="tag p">Propuesta</span>"No realizado" exige motivo. Ese foco no impide cerrar el plan.</li>
+    <li><span class="tag p">Propuesta</span>Cerrar el plan exige que cada foco quede Completado o No realizado, y escribir qué funcionó y qué ajustamos.</li>
+    <li><span class="tag p">Propuesta</span>Copiar los focos del mes anterior en estado "No iniciado", sin copiar fechas ni cierre.</li>
+    <li><span class="tag p">Propuesta</span>El responsable de un foco solo puede ser alguien de su equipo.</li>
+    <li><span class="tag p">Propuesta</span>Ciclo: registro hasta el día 3, revisión con líder el día 15 y cierre hasta el día 5 del mes siguiente.</li>
+    <li><span class="tag p">Propuesta</span>El líder responde una petición de apoyo en 2 días hábiles.</li>
+    <li><span class="tag p">Propuesta</span>Solo el líder puede reabrir un plan cerrado, con motivo.</li>
+    <li><span class="tag p">Propuesta</span>Los hitos sugeridos son los de la misma área. Vincular un hito es opcional.</li>
+    <li><span class="tag p">Propuesta</span>El plan solo se registra para objetivos aceptados.</li>
+  </ul></div>
+  <div class="card dec"><h3>Abiertas</h3><ul>
+    <li><span class="tag o">Abierta</span>Un foco reprogramado que cruza al mes siguiente: ¿se traslada al plan del mes nuevo?</li>
+    <li><span class="tag o">Abierta</span>Si el líder no responde una petición en plazo, ¿a quién escala? (propuesta: a su jefe)</li>
+    <li><span class="tag o">Abierta</span>Congelación de objetivos al día 1 frente a la pantalla actual que permite editarlos.</li>
+    <li><span class="tag o">Abierta</span>Rol del Trade Marketing Manager en los planes de asesores y promotores.</li>
+    <li><span class="tag o">Abierta</span>Roadmap como ítem del menú (como está aquí) o como pestaña dentro de Objetivos y KPIs.</li>
+    <li><span class="tag o">Abierta</span>Nombres de los semáforos: "Semáforo de cumplimiento" para objetivos y "Semáforo de hitos" para el roadmap.</li>
+  </ul></div>`;
+}
+
+/* ===================== EVENTOS ===================== */
+function svgPt(e){
+  const svg=document.getElementById('tl'); if(!svg) return {x:0,y:0};
+  const pt=svg.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+document.addEventListener('pointerdown',e=>{
+  const g=e.target.closest&&e.target.closest('.ms'); if(!g) return;
+  const p=svgPt(e);
+  S.drag={id:g.dataset.h,sx:p.x,moved:false,canEdit:g.dataset.edit==='1',ox:+g.dataset.x,oy:+g.dataset.y,el:g};
+});
+document.addEventListener('pointermove',e=>{
+  if(!S.drag) return;
+  const p=svgPt(e), dx=p.x-S.drag.sx;
+  if(Math.abs(dx)>3) S.drag.moved=true;
+  if(S.drag.moved&&S.drag.canEdit) S.drag.el.setAttribute('transform',`translate(${S.drag.ox+dx},${S.drag.oy})`);
+});
+document.addEventListener('pointerup',e=>{
+  if(!S.drag) return;
+  const d=S.drag; S.drag=null;
+  if(!d.moved){S.sel=d.id; S.pending=null; S.rmMsg=''; render(); return;}
+  if(!d.canEdit){render(); return;}
+  const p=svgPt(e), nx=d.ox+(p.x-d.sx), iso=isoOf(nx), h=rhById(d.id);
+  if(iso!==h.date){S.pending={id:d.id,to:iso}; S.sel=d.id; S.rmMsg='';}
+  render();
+});
+
+function updDraft(t){
+  const oid=S.oid; if(!oid) return;
+  const p=PLANS[oid];
+  if(t.dataset.hito!==undefined){
+    const id=t.dataset.hito;
+    p.hitos=t.checked?[...new Set([...p.hitos,id])]:p.hitos.filter(x=>x!==id);
+    return;
+  }
+  if(t.dataset.f){ const f=findF(p,t.dataset.id); if(f) f[t.dataset.f]=t.value; return; }
+  if(t.dataset.p){ p[t.dataset.p]=t.value; }
+}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.tagName==='SELECT') return;
+  if(t.dataset.hq!==undefined){ S.hq=t.value; if(S.oid) $('#hlist').innerHTML=hitoChips(PLANS[S.oid],false); return; }
+  if(t.dataset.f||t.dataset.p){ updDraft(t); touch(); }
+});
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
+  const a=b.dataset.act, id=b.dataset.id, oid=b.dataset.oid;
+  const p=S.oid?PLANS[S.oid]:null;
+  S.errs={};
+  switch(a){
+    case 'role': S.role=b.dataset.role; S.page=S.role==='adm'?'adm':'obj'; S.tab='inicio'; S.oid=null; S.ui={}; S.pending=null; break;
+    case 'page': S.page=b.dataset.page; S.oid=null; S.ui={}; break;
+    case 'tab': S.tab=b.dataset.tab; S.oid=null; S.ui={}; break;
+    case 'open': S.oid=oid; S.ui={}; S.hq=''; if(!PLANS[oid]) PLANS[oid]={focos:[],riesgos:'',area:'',hitos:[],funciono:'',ajustes:'',cerrado:false,hist:[]}; break;
+    case 'volver': S.oid=null; S.ui={}; break;
+    case 'cancel-ui': S.ui={}; break;
+    case 'addfoco': if(p.focos.length<5){ p.focos.push(nf('',objById(S.oid).owner,'','No iniciado')); logP(p,'Agregó un foco'); } break;
+    case 'copiar': if(!p.focos.length){ PREV[S.oid].forEach(d=>p.focos.push(nf(d,objById(S.oid).owner,'','No iniciado'))); logP(p,'Copió los focos del mes anterior'); } break;
+    case 'rmfoco': p.focos=p.focos.filter(x=>x.id!==id); logP(p,'Quitó un foco'); break;
+    case 'hito': p.hitos=p.hitos.includes(id)?p.hitos.filter(x=>x!==id):[...p.hitos,id]; break;
+    case 'rp': S.ui={rp:id}; break;
+    case 'rp-ok': {
+      const f=findF(p,id), to=val('rp-'+id), m=val('rpm-'+id).trim();
+      const err=!to?'Elige la nueva fecha':to===f.fecha?'La nueva fecha debe ser distinta a la actual':(to<MES_INI||to>MES_FIN)?'La fecha debe estar dentro de diciembre 2026':m.length<10?'El motivo debe tener al menos 10 caracteres':'';
+      if(err){ S.ui={rp:id,rerr:err}; break; }
+      f.reprog.push({from:f.fecha,to,motivo:m,by:actor(),at:TODAY}); f.fecha=to; S.ui={};
+      logP(p,'Reprogramó un foco: '+fmt(to)); break;
+    }
+    case 'nr-ok': {
+      const f=findF(p,id), m=val('nrm-'+id).trim();
+      if(m.length<10){ S.ui={nr:id,nerr:'El motivo debe tener al menos 10 caracteres'}; break; }
+      f.estado='No realizado'; f.motivo=m; S.ui={}; logP(p,'Foco marcado No realizado'); break;
+    }
+    case 'cm': S.ui={cm:id}; break;
+    case 'cm-ok': {
+      const f=findF(p,id), t=val('cm-'+id).trim(); if(t.length<3) break;
+      f.coms.push({autor:actor(),texto:t,at:TODAY}); S.ui={}; break;
+    }
+    case 'revisar': {
+      const errs={}; p.focos.forEach(f=>{const r=focoErrs(f); if(r.length) errs[f.id]=r;});
+      S.errs=errs; break;
+    }
+    case 'cerrar': {
+      const r=closeReasons(p); if(r.length){ S.errs={close:r}; break; }
+      p.cerrado=true; logP(p,'Cerró el plan del mes'); break;
+    }
+    case 'reab': S.ui={reab:true}; break;
+    case 'reab-ok': {
+      const m=val('reab-m').trim(); if(m.length<10){ S.ui={reab:true}; S.errs={close:['El motivo debe tener al menos 10 caracteres']}; break; }
+      p.cerrado=false; logP(p,'Reabrió el plan: '+m); S.ui={}; break;
+    }
+    case 'ap-ok': {
+      const para=val('ap-para'), nec=val('ap-nec').trim(), fl=val('ap-fl'), foco=val('ap-foco');
+      const err=nec.length<15?'Describe qué necesitas (mín. 15 caracteres)':!fl?'Pon una fecha límite':fl<TODAY?'La fecha límite no puede ser anterior a hoy':'';
+      if(err){ S.ui={aerr:err}; break; }
+      APOYOS.push({id:'a'+(++AID),oid:S.oid,foco:foco||null,de:objById(S.oid).owner,para,necesito:nec,fecha:fl,estado:'Recibido',resp:'',hist:[{at:TODAY,t:'Solicitó apoyo'}]});
+      logA('Apoyo pedido a '+para); S.ui={}; break;
+    }
+    case 'ap-tomar': { const x=APOYOS.find(a=>a.id===id); x.estado='En revisión'; x.hist.push({at:TODAY,t:'Tomado por el líder'}); break; }
+    case 'ap-derivar': { const x=APOYOS.find(a=>a.id===id); x.estado='Derivado al área'; x.hist.push({at:TODAY,t:'Derivado a '+x.para}); break; }
+    case 'ap-resolver': S.ui={apr:id}; break;
+    case 'ap-resolver-ok': {
+      const x=APOYOS.find(a=>a.id===id), r=val('apr-'+id).trim();
+      if(r.length<15){ S.ui={apr:id,aerr:'La respuesta debe tener al menos 15 caracteres'}; break; }
+      x.estado='Resuelto'; x.resp=r; x.hist.push({at:TODAY,t:'Resuelto'}); S.ui={}; break;
+    }
+    case 'aptab': S.apTab=b.dataset.v; break;
+    case 'rview': S.rview=b.dataset.v; break;
+    case 'sel': S.sel=b.dataset.h; S.pending=null; S.rmMsg=''; break;
+    case 'rmcommit': {
+      const h=rhById(S.sel), to=val('rp-fecha'), m=val('rp-motivo').trim();
+      if(!m){S.rmMsg='El motivo es obligatorio.'; break;}
+      if(!to||to===h.date){S.rmMsg='Elige una fecha distinta a la actual.'; break;}
+      h.reprog.push({from:h.date,to,motivo:m,by:S.lead,at:TODAY});
+      h.date=to; S.pending=null; S.rmMsg=''; logA('Reprogramado '+h.code+' a '+fmt(to)); break;
+    }
+    case 'rmcancel': S.pending=null; S.rmMsg=''; break;
+    case 'pilot': {
+      let n=0;
+      Object.keys(S.cfg).forEach(uid=>{const x=S.cfg[uid]; if(x.pilot){n++; x.plan=true; if(x.roadmap==='none') x.roadmap='lectura';}});
+      logA('Configuración piloto aplicada a '+n+' colaboradores'); break;
+    }
+  }
+  render();
+});
+
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.f&&t.tagName==='SELECT'&&S.oid){
+    const p=PLANS[S.oid], f=findF(p,t.dataset.id);
+    if(t.dataset.f==='estado'&&t.value==='No realizado'){ S.ui={nr:f.id}; render(); return; }
+    if(t.dataset.f==='estado'&&f.estado!==t.value) logP(p,'Foco '+(p.focos.indexOf(f)+1)+': estado '+t.value);
+    f[t.dataset.f]=t.value; touch(); render(); return;
+  }
+  if(t.dataset.f||t.dataset.p||t.dataset.hito!==undefined){ updDraft(t); return; }
+  if(t.dataset.sel){
+    const k=t.dataset.sel;
+    if(k==='who') S.who=t.value; else if(k==='lead') S.lead=t.value; else S[k]=t.value;
+    S.pending=null; S.oid=null; S.ui={};
+  }
+  else if(t.dataset.k){
+    const uid=t.dataset.id,k=t.dataset.k,v=t.type==='checkbox'?t.checked:t.value;
+    S.cfg[uid][k]=v;
+    logA(P(uid).name+': '+(k==='roadmap'?'Roadmap → '+RL[v]:k==='plan'?'Plan → '+(v?'activo':'inactivo'):'Piloto → '+(v?'sí':'no')));
+  }
+  else if(t.dataset.hest){const h=rhById(t.dataset.hest); h.estado=t.value; if(t.value==='Completado') h.avance=100; logA(h.code+' → '+t.value);}
+  else if(t.dataset.havance){const h=rhById(t.dataset.havance); h.avance=Math.max(0,Math.min(100,+t.value||0));}
+  else if(t.dataset.hevid){const h=rhById(t.dataset.hevid); h.evid=t.value.trim();}
+  else return;
+  render();
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&S.oid){S.oid=null;S.ui={};render();} });
+
+render();
+</script>
+</body>
+</html>

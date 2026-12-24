@@ -73,6 +73,8 @@ const ObjetivosEquipoPage = lazy(() => import('@/modules/performance/pages/Objet
 const PerformanceDashboardPage = lazy(() => import('@/modules/performance/pages/DashboardPage'));
 const TopPerformancePage = lazy(() => import('@/modules/performance/pages/TopPerformancePage'));
 const PendientesPerformancePage = lazy(() => import('@/modules/performance/pages/PendientesPage'));
+const PlanesEquipoPage = lazy(() => import('@/modules/performance/pages/PlanesEquipoPage'));
+const RoadmapPage = lazy(() => import('@/modules/performance/pages/RoadmapPage'));
 
 // ── Supli Performance · Ejecución Planner ─────────────────────────────────
 const PlannerLayout = lazy(() => import('@/modules/planner/pages/PlannerLayout'));
@@ -319,6 +321,8 @@ const routes: RouteObject[] = [
                     element: withSuspense(<PerformanceDashboardPage />),
                   },
                   { path: 'pendientes', element: withSuspense(<PendientesPerformancePage />) },
+                  { path: 'planes', element: withSuspense(<PlanesEquipoPage />) },
+                  { path: 'roadmap', element: withSuspense(<RoadmapPage />) },
                   { path: 'top', element: withSuspense(<TopPerformancePage />) },
                 ],
               },
